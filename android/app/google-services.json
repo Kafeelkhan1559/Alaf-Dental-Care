@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "300085275865",
+    "project_id": "medflow-3acc9",
+    "storage_bucket": "medflow-3acc9.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:300085275865:android:3dbca1200c7f52b9fce2c8",
+        "android_client_info": {
+          "package_name": "com.alafdental"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyADAYEVIgcKq1I8EXO4NsSLWoBg7lQOEa4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
