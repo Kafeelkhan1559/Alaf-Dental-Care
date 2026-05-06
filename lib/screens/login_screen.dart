@@ -20,7 +20,6 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
-  final _authService = AuthService();
 
   bool _obscurePassword = true;
   bool _isLoading = false;
@@ -68,7 +67,8 @@ class _LoginScreenState extends State<LoginScreen> {
 
     setState(() => _isLoading = true);
     try {
-      await _authService.signInWithEmailAndPassword(
+      final authService = AuthService();
+      await authService.signInWithEmailAndPassword(
         email: _emailController.text,
         password: _passwordController.text,
       );
@@ -224,17 +224,24 @@ class _LoginScreenState extends State<LoginScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      _FieldLabel(
-                          text: 'Password',
-                          fontSize: Responsive.fontSize(context, 13)),
-                      GestureDetector(
-                        onTap: _showForgotPassword,
-                        child: Text(
-                          'Forgot password?',
-                          style: GoogleFonts.inter(
-                            fontSize: Responsive.fontSize(context, 13),
-                            fontWeight: FontWeight.w500,
-                            color: _accentColor,
+                      Expanded(
+                        child: _FieldLabel(
+                            text: 'Password',
+                            fontSize: Responsive.fontSize(context, 13)),
+                      ),
+                      Flexible(
+                        child: GestureDetector(
+                          onTap: _showForgotPassword,
+                          child: Text(
+                            'Forgot password?',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.end,
+                            style: GoogleFonts.inter(
+                              fontSize: Responsive.fontSize(context, 13),
+                              fontWeight: FontWeight.w500,
+                              color: _accentColor,
+                            ),
                           ),
                         ),
                       ),
@@ -339,20 +346,6 @@ class _LoginScreenState extends State<LoginScreen> {
                   ).animate(delay: 340.ms).fadeIn(duration: 400.ms),
 
                   Gap(Responsive.size(context, 20)),
-
-                  // Back link
-                  Center(
-                    child: TextButton.icon(
-                      onPressed: () => Navigator.of(context).pop(),
-                      icon: Icon(Icons.arrow_back_rounded,
-                          size: Responsive.size(context, 15),
-                          color: AppTheme.textSecondary),
-                      label: Text('Back to role selection',
-                          style: GoogleFonts.inter(
-                              fontSize: Responsive.fontSize(context, 13),
-                              color: AppTheme.textSecondary)),
-                    ),
-                  ).animate(delay: 400.ms).fadeIn(duration: 400.ms),
 
                   Gap(Responsive.size(context, 32)),
                 ],

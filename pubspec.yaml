@@ -1,5 +1,5 @@
 name: medflow
-description: MedFlow Clinic OS - Role-based clinic management app
+description: ALAF DENTAL CARE - Role-based clinic management app
 publish_to: 'none'
 version: 1.0.0+1
 
@@ -19,6 +19,8 @@ dependencies:
   app_links: ^6.0.0
   url_launcher: ^6.3.2
   shared_preferences: ^2.5.3
+  pdf: ^3.11.3
+  printing: ^5.14.2
 
   # UI & UX
   google_fonts: ^8.1.0

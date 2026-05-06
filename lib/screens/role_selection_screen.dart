@@ -157,7 +157,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                   // ✅ "Need help accessing your account?" REMOVED
 
                   Text(
-                    'MEDFLOW CLINIC OS V2.4',
+                    'ALAF DENTAL CARE',
                     style: GoogleFonts.inter(
                       fontSize: Responsive.fontSize(context, 10),
                       color: AppTheme.textMuted,

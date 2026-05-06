@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'models/user_role.dart';
 import 'screens/login_screen.dart';
 import 'screens/patients_screen.dart';
-import 'screens/role_selection_screen.dart';
 import 'theme/app_theme.dart';
 import 'firebase_options.dart';
 
@@ -35,11 +34,11 @@ Future<void> main() async {
     debugPrint('❌ Firebase initialization failed: $e');
   }
 
-  runApp(const MedFlowApp());
+  runApp(const AlafDentalCareApp());
 }
 
-class MedFlowApp extends StatelessWidget {
-  const MedFlowApp({super.key});
+class AlafDentalCareApp extends StatelessWidget {
+  const AlafDentalCareApp({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -52,7 +51,7 @@ class MedFlowApp extends StatelessWidget {
         switch (settings.name) {
           case '/':
             return MaterialPageRoute(
-                builder: (_) => const RoleSelectionScreen());
+                builder: (_) => LoginScreen(role: UserRole.doctor));
 
           case '/login/doctor':
             return MaterialPageRoute(
@@ -66,12 +65,11 @@ class MedFlowApp extends StatelessWidget {
           case '/doctor-dashboard':
           case '/admin-dashboard':
           case '/patients':
-            return MaterialPageRoute(
-                builder: (_) => const PatientsScreen());
+            return MaterialPageRoute(builder: (_) => const PatientsScreen());
 
           default:
             return MaterialPageRoute(
-                builder: (_) => const RoleSelectionScreen());
+                builder: (_) => LoginScreen(role: UserRole.doctor));
         }
       },
     );
