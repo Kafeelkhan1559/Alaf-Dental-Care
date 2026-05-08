@@ -6,7 +6,7 @@ void main() {
     await tester.pumpWidget(const AlafDentalCareApp());
     await tester.pumpAndSettle();
 
-    expect(find.text('Sign in to your account'), findsOneWidget);
-    expect(find.text('Log in'), findsOneWidget);
+    expect(find.text('Doctor sign in'), findsOneWidget);
+    expect(find.text('Sign in'), findsOneWidget);
   });
 }

@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../models/user_role.dart';
 import '../theme/app_theme.dart';
 import '../utils/responsive.dart';
+import '../widgets/dental_logo.dart';
 import 'login_screen.dart';
 
 class RoleSelectionScreen extends StatefulWidget {
@@ -44,163 +45,129 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
     final isTabletOrUp = !Responsive.isMobile(context);
 
     return Scaffold(
-      backgroundColor: AppTheme.surface,
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: SingleChildScrollView(
-              padding: EdgeInsets.symmetric(horizontal: hPad),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Gap(Responsive.size(context, isTabletOrUp ? 64 : 48)),
-
-                  _LogoIcon(size: Responsive.size(context, 72))
-                      .animate()
-                      .fadeIn(duration: 500.ms)
-                      .scale(begin: const Offset(0.8, 0.8)),
-
-                  Gap(Responsive.size(context, 28)),
-
-                  Text(
-                    'Choose your role',
-                    style: GoogleFonts.inter(
-                      fontSize: Responsive.fontSize(context, 26),
-                      fontWeight: FontWeight.w800,
-                      color: AppTheme.textPrimary,
-                      letterSpacing: -0.5,
-                    ),
-                    textAlign: TextAlign.center,
-                  )
-                      .animate(delay: 100.ms)
-                      .fadeIn(duration: 400.ms)
-                      .slideY(begin: 0.2, end: 0),
-
-                  Gap(Responsive.size(context, 10)),
-
-                  Text(
-                    'Select the workspace access level to\ncontinue to your dashboard.',
-                    style: GoogleFonts.inter(
-                      fontSize: Responsive.fontSize(context, 14),
-                      color: AppTheme.textSecondary,
-                      height: 1.55,
-                    ),
-                    textAlign: TextAlign.center,
-                  )
-                      .animate(delay: 150.ms)
-                      .fadeIn(duration: 400.ms)
-                      .slideY(begin: 0.2, end: 0),
-
-                  Gap(Responsive.size(context, 36)),
-
-                  _RoleCard(
-                    role: UserRole.doctor,
-                    isSelected: _selectedRole == UserRole.doctor,
-                    onTap: () => _selectRole(UserRole.doctor),
-                    icon: Icons.person_outline_rounded,
-                    iconColor: AppTheme.primary,
-                    iconBg: AppTheme.primaryLight,
-                  )
-                      .animate(delay: 220.ms)
-                      .fadeIn(duration: 400.ms)
-                      .slideY(begin: 0.25, end: 0),
-
-                  Gap(Responsive.size(context, 14)),
-
-                  _RoleCard(
-                    role: UserRole.admin,
-                    isSelected: _selectedRole == UserRole.admin,
-                    onTap: () => _selectRole(UserRole.admin),
-                    icon: Icons.grid_view_rounded,
-                    iconColor: AppTheme.accent,
-                    iconBg: AppTheme.accentLight,
-                  )
-                      .animate(delay: 300.ms)
-                      .fadeIn(duration: 400.ms)
-                      .slideY(begin: 0.25, end: 0),
-
-                  Gap(Responsive.size(context, 20)),
-
-                  Container(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: Responsive.size(context, 14),
-                      vertical: Responsive.size(context, 10),
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppTheme.background,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(Icons.shield_outlined,
-                            size: Responsive.size(context, 16),
-                            color: AppTheme.textMuted),
-                        const Gap(8),
-                        Expanded(
-                          child: Text(
-                            'Your role determines the dashboard tools and permissions within the clinic environment.',
-                            style: GoogleFonts.inter(
-                              fontSize: Responsive.fontSize(context, 12),
-                              color: AppTheme.textMuted,
-                              height: 1.5,
+      backgroundColor: AppTheme.background,
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            colors: [Color(0xFFEFFBFB), AppTheme.background, Colors.white],
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+          ),
+        ),
+        child: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: SingleChildScrollView(
+                padding: EdgeInsets.symmetric(horizontal: hPad),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Gap(Responsive.size(context, isTabletOrUp ? 64 : 48)),
+                    DentalLogo(size: Responsive.size(context, 78))
+                        .animate()
+                        .fadeIn(duration: 500.ms)
+                        .scale(begin: const Offset(0.8, 0.8)),
+                    Gap(Responsive.size(context, 22)),
+                    Text(
+                      'ALAF DENTAL CARE',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: Responsive.fontSize(context, 12),
+                        color: AppTheme.primaryDark,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 1.3,
+                      ),
+                    ).animate(delay: 60.ms).fadeIn(duration: 400.ms),
+                    Gap(Responsive.size(context, 18)),
+                    Text(
+                      'Choose your role',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: Responsive.fontSize(context, 26),
+                        fontWeight: FontWeight.w800,
+                        color: AppTheme.textPrimary,
+                        letterSpacing: 0,
+                      ),
+                      textAlign: TextAlign.center,
+                    )
+                        .animate(delay: 100.ms)
+                        .fadeIn(duration: 400.ms)
+                        .slideY(begin: 0.2, end: 0),
+                    Gap(Responsive.size(context, 10)),
+                    Text(
+                      'Select the workspace access level to continue to your dashboard.',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: Responsive.fontSize(context, 14),
+                        color: AppTheme.textSecondary,
+                        height: 1.55,
+                      ),
+                      textAlign: TextAlign.center,
+                    )
+                        .animate(delay: 150.ms)
+                        .fadeIn(duration: 400.ms)
+                        .slideY(begin: 0.2, end: 0),
+                    Gap(Responsive.size(context, 36)),
+                    _RoleCard(
+                      role: UserRole.doctor,
+                      isSelected: _selectedRole == UserRole.doctor,
+                      onTap: () => _selectRole(UserRole.doctor),
+                      icon: Icons.person_outline_rounded,
+                      iconColor: AppTheme.primary,
+                      iconBg: AppTheme.primaryLight,
+                    )
+                        .animate(delay: 220.ms)
+                        .fadeIn(duration: 400.ms)
+                        .slideY(begin: 0.25, end: 0),
+                    Gap(Responsive.size(context, 14)),
+                    _RoleCard(
+                      role: UserRole.admin,
+                      isSelected: _selectedRole == UserRole.admin,
+                      onTap: () => _selectRole(UserRole.admin),
+                      icon: Icons.grid_view_rounded,
+                      iconColor: AppTheme.accent,
+                      iconBg: AppTheme.accentLight,
+                    )
+                        .animate(delay: 300.ms)
+                        .fadeIn(duration: 400.ms)
+                        .slideY(begin: 0.25, end: 0),
+                    Gap(Responsive.size(context, 20)),
+                    Container(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: Responsive.size(context, 14),
+                        vertical: Responsive.size(context, 10),
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.78),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: AppTheme.cardBorder),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(Icons.shield_outlined,
+                              size: Responsive.size(context, 16),
+                              color: AppTheme.textMuted),
+                          const Gap(8),
+                          Expanded(
+                            child: Text(
+                              'Your role determines the dashboard tools and permissions within the clinic environment.',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: Responsive.fontSize(context, 12),
+                                color: AppTheme.textMuted,
+                                height: 1.5,
+                              ),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ).animate(delay: 380.ms).fadeIn(duration: 400.ms),
-
-                  Gap(Responsive.size(context, 48)),
-
-                  // ✅ "Need help accessing your account?" REMOVED
-
-                  Text(
-                    'ALAF DENTAL CARE',
-                    style: GoogleFonts.inter(
-                      fontSize: Responsive.fontSize(context, 10),
-                      color: AppTheme.textMuted,
-                      fontWeight: FontWeight.w500,
-                      letterSpacing: 1.2,
-                    ),
-                  ).animate(delay: 440.ms).fadeIn(duration: 400.ms),
-
-                  Gap(Responsive.size(context, 32)),
-                ],
+                        ],
+                      ),
+                    ).animate(delay: 380.ms).fadeIn(duration: 400.ms),
+                    Gap(Responsive.size(context, 32)),
+                  ],
+                ),
               ),
             ),
           ),
         ),
       ),
-    );
-  }
-}
-
-// ─── Logo Icon ───────────────────────────────────────────────────────────────
-
-class _LogoIcon extends StatelessWidget {
-  const _LogoIcon({required this.size});
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: AppTheme.primary,
-        shape: BoxShape.circle,
-        boxShadow: [
-          BoxShadow(
-            color: AppTheme.primary.withValues(alpha: 0.35),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: Icon(Icons.medical_services_outlined,
-          color: Colors.white, size: size * 0.47),
     );
   }
 }
@@ -291,7 +258,7 @@ class _RoleCard extends StatelessWidget {
                         children: [
                           Text(
                             role.label,
-                            style: GoogleFonts.inter(
+                            style: GoogleFonts.plusJakartaSans(
                               fontSize: titleSize,
                               fontWeight: FontWeight.w700,
                               color: AppTheme.textPrimary,
@@ -300,7 +267,7 @@ class _RoleCard extends StatelessWidget {
                           if (isSelected)
                             Text(
                               'SELECTED',
-                              style: GoogleFonts.inter(
+                              style: GoogleFonts.plusJakartaSans(
                                 fontSize: badgeSize,
                                 fontWeight: FontWeight.w700,
                                 color: _isAdmin
@@ -314,7 +281,7 @@ class _RoleCard extends StatelessWidget {
                       const Gap(3),
                       Text(
                         role.description,
-                        style: GoogleFonts.inter(
+                        style: GoogleFonts.plusJakartaSans(
                           fontSize: bodySize,
                           color: AppTheme.textSecondary,
                           height: 1.4,

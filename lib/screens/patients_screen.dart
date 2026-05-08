@@ -16,6 +16,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../theme/app_theme.dart';
 import '../utils/responsive.dart';
+import '../widgets/dental_logo.dart';
 
 // ─── Model ────────────────────────────────────────────────────────────────────
 
@@ -37,6 +38,12 @@ class Patient {
     this.finalizedTreatmentAmount = 0,
     this.nextVisitAmount = 0,
     this.billingRecords = const [],
+    this.timelineEntries = const [],
+    this.toothRecords = const [],
+    this.caseMedia = const [],
+    this.prescriptions = const [],
+    this.estimateNotes = '',
+    this.consentForms = const [],
     this.isLinked = false,
     this.isOnline = false,
     this.avatarUrl,
@@ -58,6 +65,12 @@ class Patient {
   final int finalizedTreatmentAmount;
   final int nextVisitAmount;
   final List<BillingRecord> billingRecords;
+  final List<TreatmentTimelineEntry> timelineEntries;
+  final List<ToothRecord> toothRecords;
+  final List<CaseMedia> caseMedia;
+  final List<PrescriptionItem> prescriptions;
+  final String estimateNotes;
+  final List<String> consentForms;
   final bool isLinked;
   final bool isOnline;
   final String? avatarUrl;
@@ -99,6 +112,30 @@ class Patient {
           .map(BillingRecord.fromJson)
           .where((record) => record.id.isNotEmpty)
           .toList(),
+      timelineEntries: (json['timelineEntries'] as List<dynamic>? ?? [])
+          .whereType<Map<String, dynamic>>()
+          .map(TreatmentTimelineEntry.fromJson)
+          .where((entry) => entry.id.isNotEmpty)
+          .toList(),
+      toothRecords: (json['toothRecords'] as List<dynamic>? ?? [])
+          .whereType<Map<String, dynamic>>()
+          .map(ToothRecord.fromJson)
+          .where((record) => record.toothNumber.isNotEmpty)
+          .toList(),
+      caseMedia: (json['caseMedia'] as List<dynamic>? ?? [])
+          .whereType<Map<String, dynamic>>()
+          .map(CaseMedia.fromJson)
+          .where((media) => media.url.isNotEmpty)
+          .toList(),
+      prescriptions: (json['prescriptions'] as List<dynamic>? ?? [])
+          .whereType<Map<String, dynamic>>()
+          .map(PrescriptionItem.fromJson)
+          .where((item) => item.medicine.isNotEmpty)
+          .toList(),
+      estimateNotes: json['estimateNotes'] as String? ?? '',
+      consentForms: (json['consentForms'] as List<dynamic>? ?? [])
+          .map((item) => item.toString())
+          .toList(),
       isLinked: json['isLinked'] as bool? ?? false,
       isOnline: json['isOnline'] as bool? ?? false,
       avatarUrl: json['avatarUrl'] as String?,
@@ -124,6 +161,13 @@ class Patient {
       'nextVisitAmount': nextVisitAmount,
       'billingRecords':
           billingRecords.map((record) => record.toJson()).toList(),
+      'timelineEntries':
+          timelineEntries.map((entry) => entry.toJson()).toList(),
+      'toothRecords': toothRecords.map((record) => record.toJson()).toList(),
+      'caseMedia': caseMedia.map((media) => media.toJson()).toList(),
+      'prescriptions': prescriptions.map((item) => item.toJson()).toList(),
+      'estimateNotes': estimateNotes,
+      'consentForms': consentForms,
       'isLinked': isLinked,
       'isOnline': isOnline,
       'avatarUrl': avatarUrl,
@@ -147,6 +191,12 @@ class Patient {
     int? finalizedTreatmentAmount,
     int? nextVisitAmount,
     List<BillingRecord>? billingRecords,
+    List<TreatmentTimelineEntry>? timelineEntries,
+    List<ToothRecord>? toothRecords,
+    List<CaseMedia>? caseMedia,
+    List<PrescriptionItem>? prescriptions,
+    String? estimateNotes,
+    List<String>? consentForms,
     bool? isLinked,
     bool? isOnline,
     String? avatarUrl,
@@ -170,6 +220,12 @@ class Patient {
           finalizedTreatmentAmount ?? this.finalizedTreatmentAmount,
       nextVisitAmount: nextVisitAmount ?? this.nextVisitAmount,
       billingRecords: billingRecords ?? this.billingRecords,
+      timelineEntries: timelineEntries ?? this.timelineEntries,
+      toothRecords: toothRecords ?? this.toothRecords,
+      caseMedia: caseMedia ?? this.caseMedia,
+      prescriptions: prescriptions ?? this.prescriptions,
+      estimateNotes: estimateNotes ?? this.estimateNotes,
+      consentForms: consentForms ?? this.consentForms,
       isLinked: isLinked ?? this.isLinked,
       isOnline: isOnline ?? this.isOnline,
       avatarUrl: avatarUrl ?? this.avatarUrl,
@@ -217,6 +273,130 @@ class BillingRecord {
       'paidAt': paidAt,
       'doctorName': doctorName,
       'amount': amount,
+    };
+  }
+}
+
+class TreatmentTimelineEntry {
+  const TreatmentTimelineEntry({
+    required this.id,
+    required this.date,
+    required this.title,
+    required this.notes,
+    required this.amount,
+    required this.followUpReason,
+  });
+
+  final String id;
+  final String date;
+  final String title;
+  final String notes;
+  final int amount;
+  final String followUpReason;
+
+  factory TreatmentTimelineEntry.fromJson(Map<String, dynamic> json) {
+    return TreatmentTimelineEntry(
+      id: json['id'] as String? ?? '',
+      date: json['date'] as String? ?? '',
+      title: json['title'] as String? ?? '',
+      notes: json['notes'] as String? ?? '',
+      amount: _intFromJson(json['amount']) ?? 0,
+      followUpReason: json['followUpReason'] as String? ?? '',
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'date': date,
+      'title': title,
+      'notes': notes,
+      'amount': amount,
+      'followUpReason': followUpReason,
+    };
+  }
+}
+
+class ToothRecord {
+  const ToothRecord({
+    required this.toothNumber,
+    required this.status,
+    required this.treatment,
+  });
+
+  final String toothNumber;
+  final String status;
+  final String treatment;
+
+  factory ToothRecord.fromJson(Map<String, dynamic> json) {
+    return ToothRecord(
+      toothNumber: json['toothNumber'] as String? ?? '',
+      status: json['status'] as String? ?? '',
+      treatment: json['treatment'] as String? ?? '',
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'toothNumber': toothNumber,
+      'status': status,
+      'treatment': treatment,
+    };
+  }
+}
+
+class CaseMedia {
+  const CaseMedia({
+    required this.label,
+    required this.url,
+    required this.kind,
+  });
+
+  final String label;
+  final String url;
+  final String kind;
+
+  factory CaseMedia.fromJson(Map<String, dynamic> json) {
+    return CaseMedia(
+      label: json['label'] as String? ?? '',
+      url: json['url'] as String? ?? '',
+      kind: json['kind'] as String? ?? 'Image',
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'label': label,
+      'url': url,
+      'kind': kind,
+    };
+  }
+}
+
+class PrescriptionItem {
+  const PrescriptionItem({
+    required this.medicine,
+    required this.dose,
+    required this.instructions,
+  });
+
+  final String medicine;
+  final String dose;
+  final String instructions;
+
+  factory PrescriptionItem.fromJson(Map<String, dynamic> json) {
+    return PrescriptionItem(
+      medicine: json['medicine'] as String? ?? '',
+      dose: json['dose'] as String? ?? '',
+      instructions: json['instructions'] as String? ?? '',
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'medicine': medicine,
+      'dose': dose,
+      'instructions': instructions,
     };
   }
 }
@@ -532,8 +712,21 @@ Future<Uint8List> _buildPatientConsultFormPdf(
   final treatments = patient.treatments.isEmpty
       ? 'Not recorded'
       : patient.treatments.join(', ');
-  final diagnoses =
-      patient.diagnoses.isEmpty ? 'Not recorded' : patient.diagnoses.join(', ');
+  final toothSummary = patient.toothRecords.isEmpty
+      ? 'Not recorded'
+      : patient.toothRecords
+          .map((record) =>
+              '${record.toothNumber}: ${record.status}${record.treatment.isEmpty ? '' : ' (${record.treatment})'}')
+          .join(', ');
+  final prescriptionSummary = patient.prescriptions.isEmpty
+      ? 'Not recorded'
+      : patient.prescriptions
+          .map((item) =>
+              '${item.medicine}${item.dose.isEmpty ? '' : ' - ${item.dose}'}')
+          .join(', ');
+  final consentSummary = patient.consentForms.isEmpty
+      ? 'Not recorded'
+      : patient.consentForms.join(', ');
 
   pw.Widget infoRow(String label, String value) {
     return pw.Padding(
@@ -662,7 +855,15 @@ Future<Uint8List> _buildPatientConsultFormPdf(
               ),
               infoRow('Visit', visitLabel),
               infoRow('Treatments', treatments),
-              infoRow('Diagnoses', diagnoses),
+              infoRow('Tooth Map', toothSummary),
+              infoRow('Prescription', prescriptionSummary),
+              infoRow(
+                'Estimate',
+                patient.estimateNotes.isEmpty
+                    ? 'Not recorded'
+                    : patient.estimateNotes,
+              ),
+              infoRow('Consent Forms', consentSummary),
               infoRow(
                 'Current Medications',
                 patient.currentMedications.isEmpty
@@ -1093,7 +1294,10 @@ class _PatientsScreenState extends State<PatientsScreen> {
       case 2:
         return _ClinicalTab(
           patients: _patients,
-          onOpenPatient: _openEditPatientSheet,
+          onOpenPatient: _openPatientDetail,
+          onScheduleFollowUp: (patient) => _openScheduleVisitSheet(
+            _ScheduleVisitRequest(patient: patient),
+          ),
         );
       case 3:
         return _BillingTab(
@@ -1113,8 +1317,11 @@ class _PatientsScreenState extends State<PatientsScreen> {
           filtered: _filtered,
           onAddPatient: _openAddPatientSheet,
           onCallPatient: _callPatient,
-          onEditPatient: _openEditPatientSheet,
+          onOpenPatient: _openPatientDetail,
           onOpenConsultForm: _openPatientConsultForm,
+          onScheduleFollowUp: (patient) => _openScheduleVisitSheet(
+            _ScheduleVisitRequest(patient: patient),
+          ),
         );
     }
   }
@@ -1141,7 +1348,7 @@ class _PatientsScreenState extends State<PatientsScreen> {
     await _savePatientWithFallbackMessage(patient);
   }
 
-  Future<void> _openScheduleVisitSheet([
+  Future<Patient?> _openScheduleVisitSheet([
     _ScheduleVisitRequest request = const _ScheduleVisitRequest(),
   ]) async {
     if (_patients.isEmpty) {
@@ -1149,7 +1356,7 @@ class _PatientsScreenState extends State<PatientsScreen> {
         const SnackBar(
             content: Text('Add a patient before scheduling a visit.')),
       );
-      return;
+      return null;
     }
 
     final updatedPatient = await showModalBottomSheet<Patient>(
@@ -1168,7 +1375,7 @@ class _PatientsScreenState extends State<PatientsScreen> {
       ),
     );
 
-    if (updatedPatient == null || !mounted) return;
+    if (updatedPatient == null || !mounted) return null;
 
     setState(() {
       final index =
@@ -1179,6 +1386,7 @@ class _PatientsScreenState extends State<PatientsScreen> {
       }
     });
     await _savePatientWithFallbackMessage(updatedPatient);
+    return updatedPatient;
   }
 
   Future<void> _markVisitPaid(Patient patient) async {
@@ -1256,6 +1464,36 @@ class _PatientsScreenState extends State<PatientsScreen> {
     }
   }
 
+  Future<void> _openPatientDetail(Patient patient) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => _PatientDetailScreen(
+          patient: patient,
+          onEdit: _openEditPatientSheet,
+          onSave: _savePatientCaseUpdate,
+          onCall: _callPatient,
+          onOpenConsultForm: _openPatientConsultForm,
+          onScheduleFollowUp: (selectedPatient) => _openScheduleVisitSheet(
+            _ScheduleVisitRequest(patient: selectedPatient),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<Patient> _savePatientCaseUpdate(Patient updatedPatient) async {
+    setState(() {
+      final index =
+          _patients.indexWhere((item) => item.id == updatedPatient.id);
+      if (index != -1) {
+        _patients[index] = updatedPatient;
+        _rebuildPatientDerivedData();
+      }
+    });
+    await _savePatientWithFallbackMessage(updatedPatient);
+    return updatedPatient;
+  }
+
   Future<void> _openStaffScreen() async {
     await Navigator.of(context).push(
       MaterialPageRoute(
@@ -1307,7 +1545,7 @@ class _PatientsScreenState extends State<PatientsScreen> {
     }
   }
 
-  Future<void> _openEditPatientSheet(Patient patient) async {
+  Future<Patient?> _openEditPatientSheet(Patient patient) async {
     final updatedPatient = await showModalBottomSheet<Patient>(
       context: context,
       isScrollControlled: true,
@@ -1318,7 +1556,7 @@ class _PatientsScreenState extends State<PatientsScreen> {
       ),
     );
 
-    if (updatedPatient == null || !mounted) return;
+    if (updatedPatient == null || !mounted) return null;
 
     setState(() {
       final index = _patients.indexWhere((item) => item.id == patient.id);
@@ -1328,6 +1566,7 @@ class _PatientsScreenState extends State<PatientsScreen> {
       }
     });
     await _savePatientWithFallbackMessage(updatedPatient);
+    return updatedPatient;
   }
 
   Future<void> _callPatient(Patient patient) async {
@@ -1365,21 +1604,23 @@ class _PatientsScreenState extends State<PatientsScreen> {
       builder: (_) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Text('Sign Out',
-            style: GoogleFonts.inter(fontWeight: FontWeight.w700)),
+            style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700)),
         content: Text(
           'Are you sure you want to sign out of ALAF DENTAL CARE?',
-          style: GoogleFonts.inter(fontSize: 14, color: AppTheme.textSecondary),
+          style: GoogleFonts.plusJakartaSans(
+              fontSize: 14, color: AppTheme.textSecondary),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
             child: Text('Cancel',
-                style: GoogleFonts.inter(color: AppTheme.textSecondary)),
+                style:
+                    GoogleFonts.plusJakartaSans(color: AppTheme.textSecondary)),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
             child: Text('Sign Out',
-                style: GoogleFonts.inter(
+                style: GoogleFonts.plusJakartaSans(
                     color: AppTheme.error, fontWeight: FontWeight.w600)),
           ),
         ],
@@ -1397,7 +1638,7 @@ class _PatientsScreenState extends State<PatientsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppTheme.surface,
+      backgroundColor: AppTheme.background,
       body: SafeArea(child: _buildBody()),
       bottomNavigationBar: _BottomNav(
         currentIndex: _currentTab,
@@ -1417,8 +1658,9 @@ class _PatientsTab extends StatelessWidget {
     required this.filtered,
     required this.onAddPatient,
     required this.onCallPatient,
-    required this.onEditPatient,
+    required this.onOpenPatient,
     required this.onOpenConsultForm,
+    required this.onScheduleFollowUp,
   });
 
   final TextEditingController searchController;
@@ -1427,8 +1669,9 @@ class _PatientsTab extends StatelessWidget {
   final List<Patient> filtered;
   final VoidCallback onAddPatient;
   final ValueChanged<Patient> onCallPatient;
-  final ValueChanged<Patient> onEditPatient;
+  final ValueChanged<Patient> onOpenPatient;
   final ValueChanged<Patient> onOpenConsultForm;
+  final ValueChanged<Patient> onScheduleFollowUp;
 
   @override
   Widget build(BuildContext context) {
@@ -1440,20 +1683,11 @@ class _PatientsTab extends StatelessWidget {
           padding: EdgeInsets.symmetric(horizontal: hPad, vertical: 16),
           child: Row(
             children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: AppTheme.textPrimary,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: const Icon(Icons.bolt_rounded,
-                    color: Colors.white, size: 20),
-              ),
+              const DentalLogo(size: 38, compact: true),
               const Gap(10),
               Text(
                 'Patients',
-                style: GoogleFonts.inter(
+                style: GoogleFonts.plusJakartaSans(
                   fontSize: Responsive.fontSize(context, 20),
                   fontWeight: FontWeight.w700,
                   color: AppTheme.textPrimary,
@@ -1492,12 +1726,12 @@ class _PatientsTab extends StatelessWidget {
                   child: TextField(
                     controller: searchController,
                     onChanged: onSearchChanged,
-                    style: GoogleFonts.inter(
+                    style: GoogleFonts.plusJakartaSans(
                         fontSize: Responsive.fontSize(context, 14),
                         color: AppTheme.textPrimary),
                     decoration: InputDecoration(
                       hintText: 'Search by name, ID or mobile...',
-                      hintStyle: GoogleFonts.inter(
+                      hintStyle: GoogleFonts.plusJakartaSans(
                           fontSize: Responsive.fontSize(context, 13),
                           color: AppTheme.textMuted),
                       prefixIcon: Icon(Icons.search_rounded,
@@ -1518,7 +1752,7 @@ class _PatientsTab extends StatelessWidget {
             alignment: Alignment.centerLeft,
             child: Text(
               'ALL RECORDS (${filtered.length})',
-              style: GoogleFonts.inter(
+              style: GoogleFonts.plusJakartaSans(
                 fontSize: Responsive.fontSize(context, 11),
                 fontWeight: FontWeight.w600,
                 color: AppTheme.textMuted,
@@ -1535,7 +1769,7 @@ class _PatientsTab extends StatelessWidget {
                     searchQuery.isEmpty
                         ? 'No patient records yet. Tap + to add one.'
                         : 'No patients found.',
-                    style: GoogleFonts.inter(
+                    style: GoogleFonts.plusJakartaSans(
                         color: AppTheme.textMuted,
                         fontSize: Responsive.fontSize(context, 14)),
                   ),
@@ -1549,9 +1783,11 @@ class _PatientsTab extends StatelessWidget {
                       patient: filtered[index],
                       index: index,
                       onCall: () => onCallPatient(filtered[index]),
-                      onEdit: () => onEditPatient(filtered[index]),
+                      onOpen: () => onOpenPatient(filtered[index]),
                       onOpenConsultForm: () =>
                           onOpenConsultForm(filtered[index]),
+                      onScheduleFollowUp: () =>
+                          onScheduleFollowUp(filtered[index]),
                     );
                   },
                 ),
@@ -1753,21 +1989,6 @@ class _ScheduleTabState extends State<_ScheduleTab> {
     });
   }
 
-  Future<void> _openDoctorDirectory() async {
-    final doctor = await showModalBottomSheet<String>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (_) => _DoctorDirectorySheet(
-        doctorNames: widget.doctorNames,
-        doctorSpecialties: widget.doctorSpecialties,
-        selectedDoctor: _selectedDoctor,
-      ),
-    );
-
-    if (doctor == null || !mounted) return;
-    setState(() => _selectedDoctor = doctor);
-  }
-
   @override
   Widget build(BuildContext context) {
     final hPad = Responsive.pagePadding(context);
@@ -1801,7 +2022,7 @@ class _ScheduleTabState extends State<_ScheduleTab> {
                   const Gap(10),
                   Text(
                     'Schedule',
-                    style: GoogleFonts.inter(
+                    style: GoogleFonts.plusJakartaSans(
                       fontSize: Responsive.fontSize(context, 20),
                       fontWeight: FontWeight.w800,
                       color: AppTheme.textPrimary,
@@ -1823,56 +2044,6 @@ class _ScheduleTabState extends State<_ScheduleTab> {
                 ],
               ).animate().fadeIn(duration: 300.ms),
               const Gap(28),
-              Row(
-                children: [
-                  Text(
-                    'Select Doctor',
-                    style: GoogleFonts.inter(
-                      fontSize: Responsive.fontSize(context, 14),
-                      fontWeight: FontWeight.w800,
-                      color: AppTheme.textPrimary,
-                    ),
-                  ),
-                  const Spacer(),
-                  InkWell(
-                    onTap: _openDoctorDirectory,
-                    borderRadius: BorderRadius.circular(8),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 6),
-                      child: Text(
-                        'View All',
-                        style: GoogleFonts.inter(
-                          fontSize: Responsive.fontSize(context, 12),
-                          fontWeight: FontWeight.w600,
-                          color: AppTheme.primary,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const Gap(14),
-              SizedBox(
-                height: 126,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: widget.doctorNames.length,
-                  separatorBuilder: (_, __) => const Gap(14),
-                  itemBuilder: (context, index) {
-                    final doctor = widget.doctorNames[index];
-                    final selected = doctor == _selectedDoctor;
-                    return _DoctorScheduleCard(
-                      name: doctor,
-                      specialty: widget.doctorSpecialties[index],
-                      selected: selected,
-                      index: index,
-                      onTap: () => setState(() => _selectedDoctor = doctor),
-                    );
-                  },
-                ),
-              ),
-              const Gap(30),
               Material(
                 color: AppTheme.primaryLight,
                 borderRadius: BorderRadius.circular(14),
@@ -1900,7 +2071,7 @@ class _ScheduleTabState extends State<_ScheduleTab> {
                                 .formatMediumDate(_selectedDate),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.inter(
+                            style: GoogleFonts.plusJakartaSans(
                               fontSize: Responsive.fontSize(context, 14),
                               fontWeight: FontWeight.w800,
                               color: AppTheme.textPrimary,
@@ -1909,7 +2080,7 @@ class _ScheduleTabState extends State<_ScheduleTab> {
                         ),
                         Text(
                           'Change',
-                          style: GoogleFonts.inter(
+                          style: GoogleFonts.plusJakartaSans(
                             fontSize: Responsive.fontSize(context, 12),
                             fontWeight: FontWeight.w800,
                             color: AppTheme.primary,
@@ -1949,7 +2120,7 @@ class _ScheduleTabState extends State<_ScheduleTab> {
                   const Gap(8),
                   Text(
                     'Available Slots',
-                    style: GoogleFonts.inter(
+                    style: GoogleFonts.plusJakartaSans(
                       fontSize: Responsive.fontSize(context, 16),
                       fontWeight: FontWeight.w800,
                       color: AppTheme.textPrimary,
@@ -1965,7 +2136,7 @@ class _ScheduleTabState extends State<_ScheduleTab> {
                     ),
                     child: Text(
                       '$openSlots OPEN',
-                      style: GoogleFonts.inter(
+                      style: GoogleFonts.plusJakartaSans(
                         fontSize: 11,
                         fontWeight: FontWeight.w800,
                         color: AppTheme.textSecondary,
@@ -2027,7 +2198,7 @@ class _ScheduleTabState extends State<_ScheduleTab> {
                   ),
                   child: Text(
                     'This doctor is unavailable on the selected day.',
-                    style: GoogleFonts.inter(
+                    style: GoogleFonts.plusJakartaSans(
                       fontSize: Responsive.fontSize(context, 13),
                       fontWeight: FontWeight.w600,
                       color: AppTheme.primary,
@@ -2133,7 +2304,7 @@ class _ScheduleFilterSheetState extends State<_ScheduleFilterSheet> {
           const Gap(20),
           Text(
             'Filter Schedule',
-            style: GoogleFonts.inter(
+            style: GoogleFonts.plusJakartaSans(
               fontSize: Responsive.fontSize(context, 20),
               fontWeight: FontWeight.w800,
               color: AppTheme.textPrimary,
@@ -2167,7 +2338,7 @@ class _ScheduleFilterSheetState extends State<_ScheduleFilterSheet> {
               ),
               child: Text(
                 MaterialLocalizations.of(context).formatMediumDate(_date),
-                style: GoogleFonts.inter(
+                style: GoogleFonts.plusJakartaSans(
                   fontSize: Responsive.fontSize(context, 14),
                   fontWeight: FontWeight.w700,
                   color: AppTheme.textPrimary,
@@ -2197,121 +2368,13 @@ class _ScheduleFilterSheetState extends State<_ScheduleFilterSheet> {
               ),
               child: Text(
                 'Apply Filter',
-                style: GoogleFonts.inter(
+                style: GoogleFonts.plusJakartaSans(
                   fontSize: Responsive.fontSize(context, 15),
                   fontWeight: FontWeight.w800,
                 ),
               ),
             ),
           ),
-        ],
-      ),
-    );
-  }
-}
-
-class _DoctorDirectorySheet extends StatelessWidget {
-  const _DoctorDirectorySheet({
-    required this.doctorNames,
-    required this.doctorSpecialties,
-    required this.selectedDoctor,
-  });
-
-  final List<String> doctorNames;
-  final List<String> doctorSpecialties;
-  final String selectedDoctor;
-
-  @override
-  Widget build(BuildContext context) {
-    return _ActionSheetFrame(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const _SheetHandle(),
-          const Gap(20),
-          Text(
-            'Doctors',
-            style: GoogleFonts.inter(
-              fontSize: Responsive.fontSize(context, 20),
-              fontWeight: FontWeight.w800,
-              color: AppTheme.textPrimary,
-            ),
-          ),
-          const Gap(12),
-          ...doctorNames.asMap().entries.map((entry) {
-            final index = entry.key;
-            final doctor = entry.value;
-            final selected = doctor == selectedDoctor;
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Material(
-                color: selected ? AppTheme.primaryLight : Colors.white,
-                borderRadius: BorderRadius.circular(14),
-                child: InkWell(
-                  onTap: () => Navigator.pop(context, doctor),
-                  borderRadius: BorderRadius.circular(14),
-                  child: Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: selected
-                            ? AppTheme.primaryBorder
-                            : AppTheme.divider,
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        CircleAvatar(
-                          radius: 20,
-                          backgroundColor: selected
-                              ? AppTheme.primary
-                              : AppTheme.primaryLight,
-                          child: Icon(
-                            Icons.medical_services_outlined,
-                            color: selected ? Colors.white : AppTheme.primary,
-                            size: 18,
-                          ),
-                        ),
-                        const Gap(12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                doctor,
-                                style: GoogleFonts.inter(
-                                  fontSize: Responsive.fontSize(context, 14),
-                                  fontWeight: FontWeight.w800,
-                                  color: AppTheme.textPrimary,
-                                ),
-                              ),
-                              const Gap(2),
-                              Text(
-                                doctorSpecialties[index],
-                                style: GoogleFonts.inter(
-                                  fontSize: Responsive.fontSize(context, 12),
-                                  color: AppTheme.textSecondary,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Icon(
-                          selected
-                              ? Icons.check_circle_rounded
-                              : Icons.chevron_right_rounded,
-                          color:
-                              selected ? AppTheme.primary : AppTheme.textMuted,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            );
-          }),
         ],
       ),
     );
@@ -2362,7 +2425,7 @@ class _ScheduleSearchSheetState extends State<_ScheduleSearchSheet> {
           const Gap(20),
           Text(
             'Search Visits',
-            style: GoogleFonts.inter(
+            style: GoogleFonts.plusJakartaSans(
               fontSize: Responsive.fontSize(context, 20),
               fontWeight: FontWeight.w800,
               color: AppTheme.textPrimary,
@@ -2387,7 +2450,7 @@ class _ScheduleSearchSheetState extends State<_ScheduleSearchSheet> {
                     child: Center(
                       child: Text(
                         'No matching visits.',
-                        style: GoogleFonts.inter(
+                        style: GoogleFonts.plusJakartaSans(
                           color: AppTheme.textMuted,
                           fontSize: Responsive.fontSize(context, 14),
                         ),
@@ -2435,7 +2498,7 @@ class _ScheduleSearchSheetState extends State<_ScheduleSearchSheet> {
                                     children: [
                                       Text(
                                         patient.name,
-                                        style: GoogleFonts.inter(
+                                        style: GoogleFonts.plusJakartaSans(
                                           fontSize:
                                               Responsive.fontSize(context, 14),
                                           fontWeight: FontWeight.w800,
@@ -2447,7 +2510,7 @@ class _ScheduleSearchSheetState extends State<_ScheduleSearchSheet> {
                                         '${patient.assignedDoctor} | ${patient.nextVisit}',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: GoogleFonts.inter(
+                                        style: GoogleFonts.plusJakartaSans(
                                           fontSize:
                                               Responsive.fontSize(context, 12),
                                           color: AppTheme.textSecondary,
@@ -2467,114 +2530,6 @@ class _ScheduleSearchSheetState extends State<_ScheduleSearchSheet> {
                   ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _DoctorScheduleCard extends StatelessWidget {
-  const _DoctorScheduleCard({
-    required this.name,
-    required this.specialty,
-    required this.selected,
-    required this.index,
-    required this.onTap,
-  });
-
-  final String name;
-  final String specialty;
-  final bool selected;
-  final int index;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final avatarColors = [
-      AppTheme.primaryLight,
-      const Color(0xFFE0F2FE),
-      const Color(0xFFFFEEF2),
-    ];
-
-    return Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
-        child: Container(
-          width: 110,
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: selected ? AppTheme.primary : AppTheme.divider,
-              width: selected ? 1.4 : 1,
-            ),
-            boxShadow: selected
-                ? [
-                    BoxShadow(
-                      color: AppTheme.primary.withValues(alpha: 0.12),
-                      blurRadius: 12,
-                      offset: const Offset(0, 6),
-                    ),
-                  ]
-                : null,
-          ),
-          child: Column(
-            children: [
-              Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  CircleAvatar(
-                    radius: 22,
-                    backgroundColor: avatarColors[index % avatarColors.length],
-                    child: Icon(
-                      index == 0
-                          ? Icons.landscape_rounded
-                          : Icons.person_rounded,
-                      size: 20,
-                      color: index == 0 ? AppTheme.textMuted : AppTheme.primary,
-                    ),
-                  ),
-                  Positioned(
-                    right: -1,
-                    bottom: 1,
-                    child: Container(
-                      width: 10,
-                      height: 10,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF22C55E),
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white, width: 1.5),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const Gap(10),
-              Text(
-                name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.inter(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                  color: AppTheme.textPrimary,
-                ),
-              ),
-              const Gap(2),
-              Text(
-                specialty,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.inter(
-                  fontSize: 10,
-                  color: AppTheme.textSecondary,
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }
@@ -2625,7 +2580,7 @@ class _ScheduleDayChip extends StatelessWidget {
             children: [
               Text(
                 weekday,
-                style: GoogleFonts.inter(
+                style: GoogleFonts.plusJakartaSans(
                   fontSize: 10,
                   fontWeight: FontWeight.w700,
                   color: selected ? Colors.white70 : AppTheme.textSecondary,
@@ -2634,7 +2589,7 @@ class _ScheduleDayChip extends StatelessWidget {
               const Gap(6),
               Text(
                 day,
-                style: GoogleFonts.inter(
+                style: GoogleFonts.plusJakartaSans(
                   fontSize: 19,
                   fontWeight: FontWeight.w800,
                   color: selected ? Colors.white : AppTheme.textPrimary,
@@ -2720,7 +2675,7 @@ class _ScheduleSlotCard extends StatelessWidget {
                   const Spacer(),
                   Text(
                     'Maintenance / Blocked',
-                    style: GoogleFonts.inter(
+                    style: GoogleFonts.plusJakartaSans(
                       fontSize: 12,
                       fontStyle: FontStyle.italic,
                       color: AppTheme.textMuted,
@@ -2740,7 +2695,7 @@ class _ScheduleSlotCard extends StatelessWidget {
                       Expanded(
                         child: Text(
                           slot.format(context),
-                          style: GoogleFonts.inter(
+                          style: GoogleFonts.plusJakartaSans(
                             fontSize: 15,
                             fontWeight: FontWeight.w800,
                             color: AppTheme.textPrimary,
@@ -2758,7 +2713,7 @@ class _ScheduleSlotCard extends StatelessWidget {
                           ),
                           child: Text(
                             'Available',
-                            style: GoogleFonts.inter(
+                            style: GoogleFonts.plusJakartaSans(
                               fontSize: 10,
                               fontWeight: FontWeight.w700,
                               color: AppTheme.primary,
@@ -2776,7 +2731,7 @@ class _ScheduleSlotCard extends StatelessWidget {
                       patient!.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.inter(
+                      style: GoogleFonts.plusJakartaSans(
                         fontSize: 14,
                         fontWeight: FontWeight.w800,
                         color: AppTheme.textPrimary,
@@ -2785,13 +2740,11 @@ class _ScheduleSlotCard extends StatelessWidget {
                     const Gap(6),
                     Text(
                       patient!.treatments.isEmpty
-                          ? patient!.diagnoses.isEmpty
-                              ? 'Checkup'
-                              : patient!.diagnoses.first
+                          ? 'Treatment not added'
                           : patient!.treatments.first,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.inter(
+                      style: GoogleFonts.plusJakartaSans(
                         fontSize: 12,
                         color: AppTheme.textSecondary,
                       ),
@@ -2801,7 +2754,7 @@ class _ScheduleSlotCard extends StatelessWidget {
                       'Session ${_formatCurrency(patient!.nextVisitAmount)}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.inter(
+                      style: GoogleFonts.plusJakartaSans(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
                         color: AppTheme.primary,
@@ -2832,7 +2785,7 @@ class _ScheduleSlotCard extends StatelessWidget {
                         ),
                         child: Text(
                           isPaid ? 'Billed ✓' : 'Mark Paid',
-                          style: GoogleFonts.inter(
+                          style: GoogleFonts.plusJakartaSans(
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
                           ),
@@ -2856,7 +2809,7 @@ class _ScheduleSlotCard extends StatelessWidget {
                         ),
                         child: Text(
                           'Book Slot',
-                          style: GoogleFonts.inter(
+                          style: GoogleFonts.plusJakartaSans(
                             fontSize: 12,
                             fontWeight: FontWeight.w800,
                           ),
@@ -2930,7 +2883,7 @@ class _BookingLinkCard extends StatelessWidget {
                   children: [
                     Text(
                       'Booking Link Active',
-                      style: GoogleFonts.inter(
+                      style: GoogleFonts.plusJakartaSans(
                         fontSize: 12,
                         fontWeight: FontWeight.w800,
                         color: AppTheme.primary,
@@ -2940,7 +2893,7 @@ class _BookingLinkCard extends StatelessWidget {
                     Text(
                       link,
                       overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.inter(
+                      style: GoogleFonts.plusJakartaSans(
                         fontSize: 12,
                         color: AppTheme.textSecondary,
                       ),
@@ -3044,7 +2997,7 @@ class _SimpleInfoSheet extends StatelessWidget {
           const Gap(14),
           Text(
             title,
-            style: GoogleFonts.inter(
+            style: GoogleFonts.plusJakartaSans(
               fontSize: Responsive.fontSize(context, 20),
               fontWeight: FontWeight.w800,
               color: AppTheme.textPrimary,
@@ -3053,7 +3006,7 @@ class _SimpleInfoSheet extends StatelessWidget {
           const Gap(8),
           Text(
             message,
-            style: GoogleFonts.inter(
+            style: GoogleFonts.plusJakartaSans(
               fontSize: Responsive.fontSize(context, 13),
               height: 1.5,
               color: AppTheme.textSecondary,
@@ -3308,7 +3261,7 @@ class _ScheduleVisitSheetState extends State<_ScheduleVisitSheet> {
                 const Gap(20),
                 Text(
                   'Schedule Visit',
-                  style: GoogleFonts.inter(
+                  style: GoogleFonts.plusJakartaSans(
                     fontSize: Responsive.fontSize(context, 20),
                     fontWeight: FontWeight.w700,
                     color: AppTheme.textPrimary,
@@ -3317,7 +3270,7 @@ class _ScheduleVisitSheetState extends State<_ScheduleVisitSheet> {
                 const Gap(6),
                 Text(
                   'Choose a patient, doctor, date, and available slot.',
-                  style: GoogleFonts.inter(
+                  style: GoogleFonts.plusJakartaSans(
                     fontSize: Responsive.fontSize(context, 13),
                     color: AppTheme.textSecondary,
                   ),
@@ -3383,7 +3336,7 @@ class _ScheduleVisitSheetState extends State<_ScheduleVisitSheet> {
                   const Gap(6),
                   Text(
                     'Finalized: ${_formatCurrency(selectedPatient.finalizedTreatmentAmount)} | Pending: ${_formatCurrency(selectedPatient.amountPending)} | Max session: ${_formatCurrency(maxSessionAmount)}',
-                    style: GoogleFonts.inter(
+                    style: GoogleFonts.plusJakartaSans(
                       fontSize: Responsive.fontSize(context, 11),
                       color: AppTheme.textMuted,
                     ),
@@ -3401,7 +3354,7 @@ class _ScheduleVisitSheetState extends State<_ScheduleVisitSheet> {
                     child: Text(
                       MaterialLocalizations.of(context)
                           .formatMediumDate(_selectedDate),
-                      style: GoogleFonts.inter(
+                      style: GoogleFonts.plusJakartaSans(
                         fontSize: Responsive.fontSize(context, 14),
                         color: AppTheme.textPrimary,
                       ),
@@ -3414,7 +3367,7 @@ class _ScheduleVisitSheetState extends State<_ScheduleVisitSheet> {
                 if (availableSlots.isEmpty)
                   Text(
                     'No slots available for this doctor on this date.',
-                    style: GoogleFonts.inter(
+                    style: GoogleFonts.plusJakartaSans(
                       fontSize: Responsive.fontSize(context, 13),
                       color: AppTheme.textMuted,
                     ),
@@ -3435,7 +3388,7 @@ class _ScheduleVisitSheetState extends State<_ScheduleVisitSheet> {
                               ? AppTheme.primaryBorder
                               : AppTheme.divider,
                         ),
-                        labelStyle: GoogleFonts.inter(
+                        labelStyle: GoogleFonts.plusJakartaSans(
                           fontSize: 12,
                           fontWeight:
                               selected ? FontWeight.w700 : FontWeight.w500,
@@ -3462,7 +3415,7 @@ class _ScheduleVisitSheetState extends State<_ScheduleVisitSheet> {
                     ),
                     child: Text(
                       'Schedule Visit',
-                      style: GoogleFonts.inter(
+                      style: GoogleFonts.plusJakartaSans(
                         fontSize: Responsive.fontSize(context, 15),
                         fontWeight: FontWeight.w700,
                       ),
@@ -3662,6 +3615,12 @@ class _AddPatientSheetState extends State<_AddPatientSheet> {
           int.tryParse(_finalizedAmountController.text.trim()) ?? 0,
       nextVisitAmount: existingPatient?.nextVisitAmount ?? 0,
       billingRecords: existingPatient?.billingRecords ?? const [],
+      timelineEntries: existingPatient?.timelineEntries ?? const [],
+      toothRecords: existingPatient?.toothRecords ?? const [],
+      caseMedia: existingPatient?.caseMedia ?? const [],
+      prescriptions: existingPatient?.prescriptions ?? const [],
+      estimateNotes: existingPatient?.estimateNotes ?? '',
+      consentForms: existingPatient?.consentForms ?? const [],
       isLinked: existingPatient?.isLinked ?? false,
       isOnline: existingPatient?.isOnline ?? false,
       avatarUrl: existingPatient?.avatarUrl,
@@ -3706,7 +3665,7 @@ class _AddPatientSheetState extends State<_AddPatientSheet> {
                   const Gap(20),
                   Text(
                     _isEditing ? 'Edit Patient' : 'Add Patient',
-                    style: GoogleFonts.inter(
+                    style: GoogleFonts.plusJakartaSans(
                       fontSize: Responsive.fontSize(context, 20),
                       fontWeight: FontWeight.w700,
                       color: AppTheme.textPrimary,
@@ -3717,7 +3676,7 @@ class _AddPatientSheetState extends State<_AddPatientSheet> {
                     _isEditing
                         ? 'Update patient details and medical intake.'
                         : 'New records appear in the patient list after saving.',
-                    style: GoogleFonts.inter(
+                    style: GoogleFonts.plusJakartaSans(
                       fontSize: Responsive.fontSize(context, 13),
                       color: AppTheme.textSecondary,
                     ),
@@ -3797,7 +3756,7 @@ class _AddPatientSheetState extends State<_AddPatientSheet> {
                           : Icon(Icons.lock_outline_rounded,
                               size: 18, color: AppTheme.textMuted),
                     ),
-                    style: GoogleFonts.inter(
+                    style: GoogleFonts.plusJakartaSans(
                       color: _nextVisitController.text.trim().isEmpty
                           ? AppTheme.textMuted
                           : AppTheme.textPrimary,
@@ -3875,7 +3834,7 @@ class _AddPatientSheetState extends State<_AddPatientSheet> {
                         return Chip(
                           label: Text(
                             treatment,
-                            style: GoogleFonts.inter(
+                            style: GoogleFonts.plusJakartaSans(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
                               color: AppTheme.primary,
@@ -3914,7 +3873,7 @@ class _AddPatientSheetState extends State<_AddPatientSheet> {
                   const Gap(10),
                   Text(
                     'Common Diagnoses',
-                    style: GoogleFonts.inter(
+                    style: GoogleFonts.plusJakartaSans(
                       fontSize: Responsive.fontSize(context, 13),
                       fontWeight: FontWeight.w600,
                       color: AppTheme.textPrimary,
@@ -3937,7 +3896,7 @@ class _AddPatientSheetState extends State<_AddPatientSheet> {
                               ? AppTheme.primaryBorder
                               : AppTheme.divider,
                         ),
-                        labelStyle: GoogleFonts.inter(
+                        labelStyle: GoogleFonts.plusJakartaSans(
                           fontSize: 12,
                           fontWeight:
                               selected ? FontWeight.w600 : FontWeight.w500,
@@ -3976,7 +3935,7 @@ class _AddPatientSheetState extends State<_AddPatientSheet> {
                           onDeleted: () => _toggleDiagnosis(diagnosis),
                           backgroundColor: AppTheme.primaryLight,
                           side: BorderSide(color: AppTheme.primaryBorder),
-                          labelStyle: GoogleFonts.inter(
+                          labelStyle: GoogleFonts.plusJakartaSans(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
                             color: AppTheme.primary,
@@ -4025,7 +3984,7 @@ class _AddPatientSheetState extends State<_AddPatientSheet> {
                       ),
                       child: Text(
                         _isEditing ? 'Update Patient' : 'Save Patient',
-                        style: GoogleFonts.inter(
+                        style: GoogleFonts.plusJakartaSans(
                           fontSize: Responsive.fontSize(context, 15),
                           fontWeight: FontWeight.w700,
                         ),
@@ -4050,7 +4009,7 @@ class _SectionLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       title.toUpperCase(),
-      style: GoogleFonts.inter(
+      style: GoogleFonts.plusJakartaSans(
         fontSize: Responsive.fontSize(context, 11),
         fontWeight: FontWeight.w700,
         color: AppTheme.textMuted,
@@ -4117,7 +4076,7 @@ class _MiniAmountBlock extends StatelessWidget {
       children: [
         Text(
           label,
-          style: GoogleFonts.inter(
+          style: GoogleFonts.plusJakartaSans(
             fontSize: 9,
             fontWeight: FontWeight.w800,
             color: AppTheme.textMuted,
@@ -4128,7 +4087,7 @@ class _MiniAmountBlock extends StatelessWidget {
           value,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: GoogleFonts.inter(
+          style: GoogleFonts.plusJakartaSans(
             fontSize: Responsive.fontSize(context, 12),
             fontWeight: FontWeight.w800,
             color: AppTheme.textPrimary,
@@ -4145,19 +4104,27 @@ class _ClinicalTab extends StatelessWidget {
   const _ClinicalTab({
     required this.patients,
     required this.onOpenPatient,
+    required this.onScheduleFollowUp,
   });
 
   final List<Patient> patients;
   final ValueChanged<Patient> onOpenPatient;
+  final ValueChanged<Patient> onScheduleFollowUp;
 
   @override
   Widget build(BuildContext context) {
     final hPad = Responsive.pagePadding(context);
-    final withDiagnoses =
-        patients.where((patient) => patient.diagnoses.isNotEmpty).toList();
+    final withTreatments =
+        patients.where((patient) => patient.treatments.isNotEmpty).toList();
     final withMedications = patients
         .where((patient) => patient.currentMedications.trim().isNotEmpty)
         .toList();
+    final followUps =
+        patients.where((patient) => patient.nextVisitAt != null).toList();
+    final treatmentWorklist = [
+      ...patients.where((patient) => patient.treatments.isNotEmpty),
+      ...patients.where((patient) => patient.treatments.isEmpty),
+    ];
 
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 28),
@@ -4167,9 +4134,6 @@ class _ClinicalTab extends StatelessWidget {
           _TabHeader(
             title: 'Clinical',
             icon: Icons.medical_services_rounded,
-            actionIcon: Icons.add_rounded,
-            onAction:
-                patients.isEmpty ? null : () => onOpenPatient(patients.first),
           ).animate().fadeIn(duration: 300.ms),
           const Gap(18),
           Row(
@@ -4184,9 +4148,9 @@ class _ClinicalTab extends StatelessWidget {
               const Gap(12),
               Expanded(
                 child: _MetricCard(
-                  label: 'DIAGNOSES',
-                  value: withDiagnoses.length.toString(),
-                  icon: Icons.fact_check_outlined,
+                  label: 'TREATMENTS',
+                  value: withTreatments.length.toString(),
+                  icon: Icons.healing_outlined,
                 ),
               ),
             ],
@@ -4205,17 +4169,14 @@ class _ClinicalTab extends StatelessWidget {
               Expanded(
                 child: _MetricCard(
                   label: 'FOLLOW UPS',
-                  value: patients
-                      .where((patient) => patient.nextVisitAt != null)
-                      .length
-                      .toString(),
+                  value: followUps.length.toString(),
                   icon: Icons.event_available_outlined,
                 ),
               ),
             ],
           ),
           const Gap(22),
-          const _SectionLabel(title: 'Clinical Worklist'),
+          const _SectionLabel(title: 'Treatment Worklist'),
           const Gap(10),
           if (patients.isEmpty)
             _EmptyActionCard(
@@ -4223,24 +4184,1132 @@ class _ClinicalTab extends StatelessWidget {
               message: 'Add patients to start building clinical records.',
             )
           else
-            ...patients.take(8).map((patient) {
-              final primaryDetail = patient.treatments.isNotEmpty
-                  ? patient.treatments.join(', ')
-                  : patient.diagnoses.isEmpty
-                      ? 'No diagnosis added'
-                      : patient.diagnoses.join(', ');
+            ...treatmentWorklist.take(8).map((patient) {
+              final primaryDetail = patient.treatments.isEmpty
+                  ? 'No treatment plan added'
+                  : patient.treatments.join(', ');
+              final trailing =
+                  patient.nextVisitAt == null ? 'Follow up' : patient.nextVisit;
               return _ActionListTile(
-                icon: Icons.assignment_outlined,
+                icon: Icons.healing_outlined,
                 title: patient.name,
                 subtitle: primaryDetail,
-                trailing: patient.currentMedications.trim().isEmpty
-                    ? 'Chart'
-                    : 'Meds',
+                trailing: trailing,
                 onTap: () => onOpenPatient(patient),
+                onLongPress: () => onScheduleFollowUp(patient),
+                onTrailingTap: () => onScheduleFollowUp(patient),
               );
             }),
+          if (patients.isNotEmpty) ...[
+            const Gap(6),
+            _ClinicalFollowUpCard(
+              onTap: () => onScheduleFollowUp(
+                followUps.isNotEmpty ? followUps.first : patients.first,
+              ),
+              pendingCount: followUps.length,
+            ),
+          ],
         ],
       ),
+    );
+  }
+}
+
+class _ClinicalFollowUpCard extends StatelessWidget {
+  const _ClinicalFollowUpCard({
+    required this.onTap,
+    required this.pendingCount,
+  });
+
+  final VoidCallback onTap;
+  final int pendingCount;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppTheme.primaryLight,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: AppTheme.primaryBorder),
+          ),
+          child: Row(
+            children: [
+              Icon(Icons.event_available_outlined, color: AppTheme.primary),
+              const Gap(12),
+              Expanded(
+                child: Text(
+                  pendingCount == 0
+                      ? 'Schedule follow-up'
+                      : '$pendingCount follow-up${pendingCount == 1 ? '' : 's'} scheduled',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: Responsive.fontSize(context, 13),
+                    fontWeight: FontWeight.w800,
+                    color: AppTheme.textSecondary,
+                  ),
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: AppTheme.primary),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ─── Patient Detail Screen ───────────────────────────────────────────────────
+
+class _PatientDetailScreen extends StatefulWidget {
+  const _PatientDetailScreen({
+    required this.patient,
+    required this.onEdit,
+    required this.onSave,
+    required this.onCall,
+    required this.onOpenConsultForm,
+    required this.onScheduleFollowUp,
+  });
+
+  final Patient patient;
+  final Future<Patient?> Function(Patient patient) onEdit;
+  final Future<Patient> Function(Patient patient) onSave;
+  final Future<void> Function(Patient patient) onCall;
+  final Future<void> Function(Patient patient) onOpenConsultForm;
+  final Future<Patient?> Function(Patient patient) onScheduleFollowUp;
+
+  @override
+  State<_PatientDetailScreen> createState() => _PatientDetailScreenState();
+}
+
+class _PatientDetailScreenState extends State<_PatientDetailScreen> {
+  late Patient _patient = widget.patient;
+
+  Future<void> _editPatient() async {
+    final updated = await widget.onEdit(_patient);
+    if (updated != null && mounted) {
+      setState(() => _patient = updated);
+    }
+  }
+
+  Future<void> _saveCasePatient(Patient patient) async {
+    final updated = await widget.onSave(patient);
+    if (mounted) setState(() => _patient = updated);
+  }
+
+  Future<void> _addTimelineEntry() async {
+    final entry = await showModalBottomSheet<TreatmentTimelineEntry>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => const _TimelineEntrySheet(),
+    );
+    if (entry == null) return;
+    await _saveCasePatient(
+      _patient.copyWith(
+        timelineEntries: List.unmodifiable([
+          entry,
+          ..._patient.timelineEntries,
+        ]),
+      ),
+    );
+  }
+
+  Future<void> _addToothRecord() async {
+    final record = await showModalBottomSheet<ToothRecord>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => const _ToothRecordSheet(),
+    );
+    if (record == null) return;
+    final records = [
+      record,
+      ..._patient.toothRecords
+          .where((item) => item.toothNumber != record.toothNumber),
+    ]..sort((a, b) => a.toothNumber.compareTo(b.toothNumber));
+    await _saveCasePatient(
+      _patient.copyWith(toothRecords: List.unmodifiable(records)),
+    );
+  }
+
+  Future<void> _addPrescription() async {
+    final item = await showModalBottomSheet<PrescriptionItem>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => const _PrescriptionSheet(),
+    );
+    if (item == null) return;
+    await _saveCasePatient(
+      _patient.copyWith(
+        prescriptions: List.unmodifiable([
+          ..._patient.prescriptions,
+          item,
+        ]),
+      ),
+    );
+  }
+
+  Future<void> _addCaseMedia() async {
+    final media = await showModalBottomSheet<CaseMedia>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => const _CaseMediaSheet(),
+    );
+    if (media == null) return;
+    await _saveCasePatient(
+      _patient.copyWith(
+        caseMedia: List.unmodifiable([
+          ..._patient.caseMedia,
+          media,
+        ]),
+      ),
+    );
+  }
+
+  Future<void> _updateEstimate() async {
+    final notes = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _CaseTextSheet(
+        title: 'Treatment Estimate',
+        label: 'Estimate / quotation notes',
+        initialValue: _patient.estimateNotes,
+      ),
+    );
+    if (notes == null) return;
+    await _saveCasePatient(_patient.copyWith(estimateNotes: notes));
+  }
+
+  Future<void> _addConsentForm() async {
+    final consent = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => const _CaseTextSheet(
+        title: 'Consent Form',
+        label: 'Consent name',
+        initialValue: '',
+      ),
+    );
+    if (consent == null || consent.trim().isEmpty) return;
+    await _saveCasePatient(
+      _patient.copyWith(
+        consentForms: List.unmodifiable([
+          ..._patient.consentForms,
+          consent.trim(),
+        ]),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hPad = Responsive.pagePadding(context);
+    final treatmentSummary = _patient.treatments.isEmpty
+        ? 'No treatment plan added'
+        : _patient.treatments.join(', ');
+    final nextVisit = _patient.nextVisit.trim().isEmpty
+        ? 'Not scheduled'
+        : _patient.nextVisit;
+
+    return Scaffold(
+      backgroundColor: AppTheme.background,
+      body: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 10),
+              child: Row(
+                children: [
+                  IconButton(
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(Icons.arrow_back_rounded),
+                  ),
+                  const Gap(6),
+                  Expanded(
+                    child: Text(
+                      'Patient record',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: Responsive.fontSize(context, 18),
+                        fontWeight: FontWeight.w900,
+                        color: AppTheme.textPrimary,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: _editPatient,
+                    icon: const Icon(Icons.edit_outlined),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: ListView(
+                padding: EdgeInsets.fromLTRB(hPad, 0, hPad, 28),
+                children: [
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: AppTheme.divider),
+                    ),
+                    child: Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 30,
+                          backgroundColor: AppTheme.primaryLight,
+                          backgroundImage: _patient.avatarUrl != null
+                              ? NetworkImage(_patient.avatarUrl!)
+                              : null,
+                          child: _patient.avatarUrl == null
+                              ? Text(
+                                  _patient.name.trim().isEmpty
+                                      ? '?'
+                                      : _patient.name.trim()[0].toUpperCase(),
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.w900,
+                                    color: AppTheme.primary,
+                                  ),
+                                )
+                              : null,
+                        ),
+                        const Gap(14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                _patient.name,
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: Responsive.fontSize(context, 18),
+                                  fontWeight: FontWeight.w900,
+                                  color: AppTheme.textPrimary,
+                                ),
+                              ),
+                              const Gap(4),
+                              Text(
+                                '${_patient.patientId} | ${_patient.age}Y | ${_patient.gender}',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: Responsive.fontSize(context, 12),
+                                  fontWeight: FontWeight.w700,
+                                  color: AppTheme.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Gap(14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _PatientDetailAction(
+                          icon: Icons.phone_outlined,
+                          label: 'Call',
+                          onTap: () => widget.onCall(_patient),
+                        ),
+                      ),
+                      const Gap(10),
+                      Expanded(
+                        child: _PatientDetailAction(
+                          icon: Icons.event_available_outlined,
+                          label: 'Follow-up',
+                          onTap: () async {
+                            final updated =
+                                await widget.onScheduleFollowUp(_patient);
+                            if (updated != null && mounted) {
+                              setState(() => _patient = updated);
+                            }
+                          },
+                        ),
+                      ),
+                      const Gap(10),
+                      Expanded(
+                        child: _PatientDetailAction(
+                          icon: Icons.picture_as_pdf_outlined,
+                          label: 'PDF',
+                          onTap: () => widget.onOpenConsultForm(_patient),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const Gap(18),
+                  const _SectionLabel(title: 'Treatment'),
+                  const Gap(8),
+                  _PatientDetailPanel(
+                    child: Text(
+                      treatmentSummary,
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: Responsive.fontSize(context, 14),
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.textPrimary,
+                        height: 1.45,
+                      ),
+                    ),
+                  ),
+                  const Gap(16),
+                  const _SectionLabel(title: 'Follow-up'),
+                  const Gap(8),
+                  _PatientDetailPanel(
+                    child: Row(
+                      children: [
+                        Icon(Icons.calendar_today_rounded,
+                            color: AppTheme.primary, size: 19),
+                        const Gap(10),
+                        Expanded(
+                          child: Text(
+                            nextVisit,
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: Responsive.fontSize(context, 14),
+                              fontWeight: FontWeight.w800,
+                              color: AppTheme.textPrimary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Gap(16),
+                  const _SectionLabel(title: 'Billing'),
+                  const Gap(8),
+                  _PaymentSummaryPanel(patient: _patient),
+                  const Gap(16),
+                  _PatientCaseTools(
+                    onTimeline: _addTimelineEntry,
+                    onTooth: _addToothRecord,
+                    onPrescription: _addPrescription,
+                    onMedia: _addCaseMedia,
+                    onEstimate: _updateEstimate,
+                    onConsent: _addConsentForm,
+                  ),
+                  const Gap(18),
+                  const _SectionLabel(title: 'Treatment Timeline'),
+                  const Gap(8),
+                  if (_patient.timelineEntries.isEmpty)
+                    const _PatientDetailPanel(
+                      child: Text('No case history added yet.'),
+                    )
+                  else
+                    ..._patient.timelineEntries.map((entry) {
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: _PatientDetailPanel(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                entry.title,
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: Responsive.fontSize(context, 14),
+                                  fontWeight: FontWeight.w900,
+                                  color: AppTheme.textPrimary,
+                                ),
+                              ),
+                              const Gap(4),
+                              Text(
+                                '${_formatBillingDate(context, entry.date)} | ${_formatCurrency(entry.amount)}',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: Responsive.fontSize(context, 11),
+                                  fontWeight: FontWeight.w700,
+                                  color: AppTheme.primary,
+                                ),
+                              ),
+                              if (entry.notes.isNotEmpty) ...[
+                                const Gap(6),
+                                Text(entry.notes),
+                              ],
+                              if (entry.followUpReason.isNotEmpty) ...[
+                                const Gap(6),
+                                Text('Follow-up: ${entry.followUpReason}'),
+                              ],
+                            ],
+                          ),
+                        ),
+                      );
+                    }),
+                  const Gap(16),
+                  const _SectionLabel(title: 'Tooth Map'),
+                  const Gap(8),
+                  _PatientDetailPanel(
+                    child: _patient.toothRecords.isEmpty
+                        ? const Text('No tooth numbers tracked yet.')
+                        : Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: _patient.toothRecords.map((record) {
+                              return Chip(
+                                label: Text(
+                                  '${record.toothNumber} - ${record.status}',
+                                ),
+                                avatar: const Icon(Icons.circle, size: 10),
+                              );
+                            }).toList(),
+                          ),
+                  ),
+                  const Gap(16),
+                  const _SectionLabel(title: 'Prescription'),
+                  const Gap(8),
+                  _PatientDetailPanel(
+                    child: _patient.prescriptions.isEmpty
+                        ? const Text('No prescription added yet.')
+                        : Column(
+                            children: _patient.prescriptions.map((item) {
+                              return _PatientDetailRow(
+                                label: item.medicine,
+                                value:
+                                    '${item.dose}${item.instructions.isEmpty ? '' : ' | ${item.instructions}'}',
+                              );
+                            }).toList(),
+                          ),
+                  ),
+                  const Gap(16),
+                  const _SectionLabel(title: 'Case Media'),
+                  const Gap(8),
+                  _PatientDetailPanel(
+                    child: _patient.caseMedia.isEmpty
+                        ? const Text('No X-rays, photos, or files added yet.')
+                        : Column(
+                            children: _patient.caseMedia.map((media) {
+                              return _PatientDetailRow(
+                                label: media.kind,
+                                value: '${media.label}: ${media.url}',
+                              );
+                            }).toList(),
+                          ),
+                  ),
+                  const Gap(16),
+                  const _SectionLabel(title: 'Estimate & Consent'),
+                  const Gap(8),
+                  _PatientDetailPanel(
+                    child: Column(
+                      children: [
+                        _PatientDetailRow(
+                          label: 'Estimate',
+                          value: _patient.estimateNotes.trim().isEmpty
+                              ? 'No quotation notes added.'
+                              : _patient.estimateNotes,
+                        ),
+                        const Divider(height: 22),
+                        _PatientDetailRow(
+                          label: 'Consent',
+                          value: _patient.consentForms.isEmpty
+                              ? 'No consent forms recorded.'
+                              : _patient.consentForms.join(', '),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Gap(16),
+                  const _SectionLabel(title: 'Clinical Notes'),
+                  const Gap(8),
+                  _PatientDetailPanel(
+                    child: Column(
+                      children: [
+                        _PatientDetailRow(
+                          label: 'Medications',
+                          value: _patient.currentMedications.trim().isEmpty
+                              ? 'Not recorded'
+                              : _patient.currentMedications,
+                        ),
+                        const Divider(height: 22),
+                        _PatientDetailRow(
+                          label: 'Social history',
+                          value: _patient.socialHistory.trim().isEmpty
+                              ? 'Not recorded'
+                              : _patient.socialHistory,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PatientDetailAction extends StatelessWidget {
+  const _PatientDetailAction({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: AppTheme.divider),
+          ),
+          child: Column(
+            children: [
+              Icon(icon, color: AppTheme.primary, size: 20),
+              const Gap(6),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: Responsive.fontSize(context, 11),
+                  fontWeight: FontWeight.w800,
+                  color: AppTheme.textPrimary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PatientCaseTools extends StatelessWidget {
+  const _PatientCaseTools({
+    required this.onTimeline,
+    required this.onTooth,
+    required this.onPrescription,
+    required this.onMedia,
+    required this.onEstimate,
+    required this.onConsent,
+  });
+
+  final VoidCallback onTimeline;
+  final VoidCallback onTooth;
+  final VoidCallback onPrescription;
+  final VoidCallback onMedia;
+  final VoidCallback onEstimate;
+  final VoidCallback onConsent;
+
+  @override
+  Widget build(BuildContext context) {
+    final tools = [
+      (Icons.timeline_rounded, 'Visit', onTimeline),
+      (Icons.grid_4x4_rounded, 'Tooth', onTooth),
+      (Icons.medication_outlined, 'Rx', onPrescription),
+      (Icons.image_outlined, 'Media', onMedia),
+      (Icons.request_quote_outlined, 'Estimate', onEstimate),
+      (Icons.fact_check_outlined, 'Consent', onConsent),
+    ];
+
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: tools.map((tool) {
+        return ActionChip(
+          avatar: Icon(tool.$1, size: 17, color: AppTheme.primary),
+          label: Text(tool.$2),
+          onPressed: tool.$3,
+          backgroundColor: Colors.white,
+          side: BorderSide(color: AppTheme.divider),
+          labelStyle: GoogleFonts.plusJakartaSans(
+            fontSize: Responsive.fontSize(context, 12),
+            fontWeight: FontWeight.w800,
+            color: AppTheme.textPrimary,
+          ),
+        );
+      }).toList(),
+    );
+  }
+}
+
+class _TimelineEntrySheet extends StatefulWidget {
+  const _TimelineEntrySheet();
+
+  @override
+  State<_TimelineEntrySheet> createState() => _TimelineEntrySheetState();
+}
+
+class _TimelineEntrySheetState extends State<_TimelineEntrySheet> {
+  final _titleController = TextEditingController();
+  final _notesController = TextEditingController();
+  final _amountController = TextEditingController();
+  final _followUpController = TextEditingController();
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _notesController.dispose();
+    _amountController.dispose();
+    _followUpController.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final title = _titleController.text.trim();
+    if (title.isEmpty) return;
+    Navigator.pop(
+      context,
+      TreatmentTimelineEntry(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        date: DateTime.now().toIso8601String(),
+        title: title,
+        notes: _notesController.text.trim(),
+        amount: int.tryParse(_amountController.text.trim()) ?? 0,
+        followUpReason: _followUpController.text.trim(),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _CaseFormFrame(
+      title: 'Add Visit Note',
+      children: [
+        TextField(
+          controller: _titleController,
+          decoration: const InputDecoration(
+            labelText: 'Visit / procedure',
+            prefixIcon: Icon(Icons.healing_outlined),
+          ),
+        ),
+        const Gap(12),
+        TextField(
+          controller: _amountController,
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          decoration: const InputDecoration(
+            labelText: 'Amount collected',
+            prefixIcon: Icon(Icons.payments_outlined),
+          ),
+        ),
+        const Gap(12),
+        TextField(
+          controller: _followUpController,
+          decoration: const InputDecoration(
+            labelText: 'Follow-up reason',
+            prefixIcon: Icon(Icons.event_available_outlined),
+          ),
+        ),
+        const Gap(12),
+        TextField(
+          controller: _notesController,
+          minLines: 3,
+          maxLines: 5,
+          decoration: const InputDecoration(
+            labelText: 'Clinical notes',
+            prefixIcon: Icon(Icons.notes_outlined),
+          ),
+        ),
+        const Gap(18),
+        _SheetSaveButton(label: 'Save Visit', onTap: _save),
+      ],
+    );
+  }
+}
+
+class _ToothRecordSheet extends StatefulWidget {
+  const _ToothRecordSheet();
+
+  @override
+  State<_ToothRecordSheet> createState() => _ToothRecordSheetState();
+}
+
+class _ToothRecordSheetState extends State<_ToothRecordSheet> {
+  final _toothController = TextEditingController();
+  final _treatmentController = TextEditingController();
+  String _status = 'Planned';
+
+  @override
+  void dispose() {
+    _toothController.dispose();
+    _treatmentController.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final tooth = _toothController.text.trim();
+    if (tooth.isEmpty) return;
+    Navigator.pop(
+      context,
+      ToothRecord(
+        toothNumber: tooth,
+        status: _status,
+        treatment: _treatmentController.text.trim(),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _CaseFormFrame(
+      title: 'Track Tooth',
+      children: [
+        TextField(
+          controller: _toothController,
+          decoration: const InputDecoration(
+            labelText: 'Tooth number',
+            hintText: 'Example: 11, 26, 48',
+            prefixIcon: Icon(Icons.numbers_rounded),
+          ),
+        ),
+        const Gap(12),
+        DropdownButtonFormField<String>(
+          initialValue: _status,
+          items: const [
+            DropdownMenuItem(value: 'Planned', child: Text('Planned')),
+            DropdownMenuItem(value: 'In progress', child: Text('In progress')),
+            DropdownMenuItem(value: 'Completed', child: Text('Completed')),
+            DropdownMenuItem(value: 'Watch', child: Text('Watch')),
+          ],
+          onChanged: (value) => setState(() => _status = value ?? _status),
+          decoration: const InputDecoration(
+            labelText: 'Status',
+            prefixIcon: Icon(Icons.fact_check_outlined),
+          ),
+        ),
+        const Gap(12),
+        TextField(
+          controller: _treatmentController,
+          decoration: const InputDecoration(
+            labelText: 'Treatment',
+            prefixIcon: Icon(Icons.healing_outlined),
+          ),
+        ),
+        const Gap(18),
+        _SheetSaveButton(label: 'Save Tooth', onTap: _save),
+      ],
+    );
+  }
+}
+
+class _PrescriptionSheet extends StatefulWidget {
+  const _PrescriptionSheet();
+
+  @override
+  State<_PrescriptionSheet> createState() => _PrescriptionSheetState();
+}
+
+class _PrescriptionSheetState extends State<_PrescriptionSheet> {
+  final _medicineController = TextEditingController();
+  final _doseController = TextEditingController();
+  final _instructionsController = TextEditingController();
+
+  @override
+  void dispose() {
+    _medicineController.dispose();
+    _doseController.dispose();
+    _instructionsController.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final medicine = _medicineController.text.trim();
+    if (medicine.isEmpty) return;
+    Navigator.pop(
+      context,
+      PrescriptionItem(
+        medicine: medicine,
+        dose: _doseController.text.trim(),
+        instructions: _instructionsController.text.trim(),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _CaseFormFrame(
+      title: 'Add Prescription',
+      children: [
+        TextField(
+          controller: _medicineController,
+          decoration: const InputDecoration(
+            labelText: 'Medicine',
+            prefixIcon: Icon(Icons.medication_outlined),
+          ),
+        ),
+        const Gap(12),
+        TextField(
+          controller: _doseController,
+          decoration: const InputDecoration(
+            labelText: 'Dose',
+            hintText: 'Example: 1-0-1 for 3 days',
+            prefixIcon: Icon(Icons.schedule_outlined),
+          ),
+        ),
+        const Gap(12),
+        TextField(
+          controller: _instructionsController,
+          decoration: const InputDecoration(
+            labelText: 'Instructions',
+            prefixIcon: Icon(Icons.notes_outlined),
+          ),
+        ),
+        const Gap(18),
+        _SheetSaveButton(label: 'Save Prescription', onTap: _save),
+      ],
+    );
+  }
+}
+
+class _CaseMediaSheet extends StatefulWidget {
+  const _CaseMediaSheet();
+
+  @override
+  State<_CaseMediaSheet> createState() => _CaseMediaSheetState();
+}
+
+class _CaseMediaSheetState extends State<_CaseMediaSheet> {
+  final _labelController = TextEditingController();
+  final _urlController = TextEditingController();
+  String _kind = 'X-ray';
+
+  @override
+  void dispose() {
+    _labelController.dispose();
+    _urlController.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final url = _urlController.text.trim();
+    if (url.isEmpty) return;
+    Navigator.pop(
+      context,
+      CaseMedia(
+        label: _labelController.text.trim().isEmpty
+            ? _kind
+            : _labelController.text.trim(),
+        url: url,
+        kind: _kind,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _CaseFormFrame(
+      title: 'Add Case Media',
+      children: [
+        DropdownButtonFormField<String>(
+          initialValue: _kind,
+          items: const [
+            DropdownMenuItem(value: 'X-ray', child: Text('X-ray')),
+            DropdownMenuItem(value: 'Photo', child: Text('Photo')),
+            DropdownMenuItem(value: 'Document', child: Text('Document')),
+          ],
+          onChanged: (value) => setState(() => _kind = value ?? _kind),
+          decoration: const InputDecoration(
+            labelText: 'Type',
+            prefixIcon: Icon(Icons.perm_media_outlined),
+          ),
+        ),
+        const Gap(12),
+        TextField(
+          controller: _labelController,
+          decoration: const InputDecoration(
+            labelText: 'Label',
+            prefixIcon: Icon(Icons.label_outline_rounded),
+          ),
+        ),
+        const Gap(12),
+        TextField(
+          controller: _urlController,
+          decoration: const InputDecoration(
+            labelText: 'File / image URL',
+            prefixIcon: Icon(Icons.link_rounded),
+          ),
+        ),
+        const Gap(18),
+        _SheetSaveButton(label: 'Save Media', onTap: _save),
+      ],
+    );
+  }
+}
+
+class _CaseTextSheet extends StatefulWidget {
+  const _CaseTextSheet({
+    required this.title,
+    required this.label,
+    required this.initialValue,
+  });
+
+  final String title;
+  final String label;
+  final String initialValue;
+
+  @override
+  State<_CaseTextSheet> createState() => _CaseTextSheetState();
+}
+
+class _CaseTextSheetState extends State<_CaseTextSheet> {
+  late final TextEditingController _controller =
+      TextEditingController(text: widget.initialValue);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _CaseFormFrame(
+      title: widget.title,
+      children: [
+        TextField(
+          controller: _controller,
+          minLines: widget.title == 'Treatment Estimate' ? 4 : 1,
+          maxLines: 6,
+          decoration: InputDecoration(
+            labelText: widget.label,
+            prefixIcon: const Icon(Icons.notes_outlined),
+          ),
+        ),
+        const Gap(18),
+        _SheetSaveButton(
+          label: 'Save',
+          onTap: () => Navigator.pop(context, _controller.text.trim()),
+        ),
+      ],
+    );
+  }
+}
+
+class _CaseFormFrame extends StatelessWidget {
+  const _CaseFormFrame({
+    required this.title,
+    required this.children,
+  });
+
+  final String title;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return _ActionSheetFrame(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const _SheetHandle(),
+          const Gap(20),
+          Text(
+            title,
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: Responsive.fontSize(context, 20),
+              fontWeight: FontWeight.w900,
+              color: AppTheme.textPrimary,
+            ),
+          ),
+          const Gap(16),
+          ...children,
+        ],
+      ),
+    );
+  }
+}
+
+class _SheetSaveButton extends StatelessWidget {
+  const _SheetSaveButton({
+    required this.label,
+    required this.onTap,
+  });
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: double.infinity,
+      height: 52,
+      child: ElevatedButton(
+        onPressed: onTap,
+        child: Text(
+          label,
+          style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w800),
+        ),
+      ),
+    );
+  }
+}
+
+class _PatientDetailPanel extends StatelessWidget {
+  const _PatientDetailPanel({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppTheme.divider),
+      ),
+      child: child,
+    );
+  }
+}
+
+class _PatientDetailRow extends StatelessWidget {
+  const _PatientDetailRow({
+    required this.label,
+    required this.value,
+  });
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 112,
+          child: Text(
+            label,
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: Responsive.fontSize(context, 12),
+              fontWeight: FontWeight.w800,
+              color: AppTheme.textMuted,
+            ),
+          ),
+        ),
+        Expanded(
+          child: Text(
+            value,
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: Responsive.fontSize(context, 13),
+              fontWeight: FontWeight.w700,
+              color: AppTheme.textPrimary,
+              height: 1.35,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -4429,7 +5498,7 @@ class _TabHeader extends StatelessWidget {
         const Gap(10),
         Text(
           title,
-          style: GoogleFonts.inter(
+          style: GoogleFonts.plusJakartaSans(
             fontSize: Responsive.fontSize(context, 20),
             fontWeight: FontWeight.w800,
             color: AppTheme.textPrimary,
@@ -4482,7 +5551,7 @@ class _MetricCard extends StatelessWidget {
             value,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: GoogleFonts.inter(
+            style: GoogleFonts.plusJakartaSans(
               fontSize: Responsive.fontSize(context, 18),
               fontWeight: FontWeight.w800,
               color: AppTheme.textPrimary,
@@ -4491,7 +5560,7 @@ class _MetricCard extends StatelessWidget {
           const Gap(3),
           Text(
             label,
-            style: GoogleFonts.inter(
+            style: GoogleFonts.plusJakartaSans(
               fontSize: Responsive.fontSize(context, 10),
               fontWeight: FontWeight.w700,
               color: AppTheme.textMuted,
@@ -4530,7 +5599,7 @@ class _EmptyActionCard extends StatelessWidget {
           Expanded(
             child: Text(
               message,
-              style: GoogleFonts.inter(
+              style: GoogleFonts.plusJakartaSans(
                 fontSize: Responsive.fontSize(context, 13),
                 fontWeight: FontWeight.w600,
                 color: AppTheme.textSecondary,
@@ -4551,6 +5620,7 @@ class _ActionListTile extends StatelessWidget {
     required this.trailing,
     required this.onTap,
     this.onLongPress,
+    this.onTrailingTap,
   });
 
   final IconData icon;
@@ -4559,6 +5629,7 @@ class _ActionListTile extends StatelessWidget {
   final String trailing;
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
+  final VoidCallback? onTrailingTap;
 
   @override
   Widget build(BuildContext context) {
@@ -4595,7 +5666,7 @@ class _ActionListTile extends StatelessWidget {
                     children: [
                       Text(
                         title,
-                        style: GoogleFonts.inter(
+                        style: GoogleFonts.plusJakartaSans(
                           fontSize: Responsive.fontSize(context, 14),
                           fontWeight: FontWeight.w800,
                           color: AppTheme.textPrimary,
@@ -4606,7 +5677,7 @@ class _ActionListTile extends StatelessWidget {
                         subtitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: GoogleFonts.inter(
+                        style: GoogleFonts.plusJakartaSans(
                           fontSize: Responsive.fontSize(context, 12),
                           color: AppTheme.textSecondary,
                         ),
@@ -4615,12 +5686,28 @@ class _ActionListTile extends StatelessWidget {
                   ),
                 ),
                 const Gap(10),
-                Text(
-                  trailing,
-                  style: GoogleFonts.inter(
-                    fontSize: Responsive.fontSize(context, 11),
-                    fontWeight: FontWeight.w800,
-                    color: AppTheme.primary,
+                InkWell(
+                  onTap: onTrailingTap,
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    constraints: const BoxConstraints(maxWidth: 112),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: AppTheme.primaryLight,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: AppTheme.primaryBorder),
+                    ),
+                    child: Text(
+                      trailing,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: Responsive.fontSize(context, 11),
+                        fontWeight: FontWeight.w800,
+                        color: AppTheme.primary,
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -4763,7 +5850,7 @@ class _MeTab extends StatelessWidget {
                 const Gap(14),
                 Text(
                   user?.displayName ?? 'Clinic Staff',
-                  style: GoogleFonts.inter(
+                  style: GoogleFonts.plusJakartaSans(
                     fontSize: Responsive.fontSize(context, 18),
                     fontWeight: FontWeight.w700,
                     color: AppTheme.textPrimary,
@@ -4772,7 +5859,7 @@ class _MeTab extends StatelessWidget {
                 const Gap(4),
                 Text(
                   user?.email ?? '',
-                  style: GoogleFonts.inter(
+                  style: GoogleFonts.plusJakartaSans(
                     fontSize: Responsive.fontSize(context, 13),
                     color: AppTheme.textSecondary,
                   ),
@@ -4787,7 +5874,7 @@ class _MeTab extends StatelessWidget {
                   ),
                   child: Text(
                     'ALAF DENTAL CARE Staff',
-                    style: GoogleFonts.inter(
+                    style: GoogleFonts.plusJakartaSans(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
                       color: Colors.white,
@@ -4849,7 +5936,7 @@ class _MeTab extends StatelessWidget {
                   color: AppTheme.error, size: 18),
               label: Text(
                 'Sign Out',
-                style: GoogleFonts.inter(
+                style: GoogleFonts.plusJakartaSans(
                   fontSize: Responsive.fontSize(context, 15),
                   fontWeight: FontWeight.w600,
                   color: AppTheme.error,
@@ -4866,7 +5953,7 @@ class _MeTab extends StatelessWidget {
           const Gap(8),
           Text(
             'ALAF DENTAL CARE',
-            style: GoogleFonts.inter(
+            style: GoogleFonts.plusJakartaSans(
               fontSize: 11,
               color: AppTheme.textMuted,
               letterSpacing: 0.5,
@@ -4949,7 +6036,7 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
             const Gap(20),
             Text(
               'Edit Profile',
-              style: GoogleFonts.inter(
+              style: GoogleFonts.plusJakartaSans(
                 fontSize: Responsive.fontSize(context, 20),
                 fontWeight: FontWeight.w800,
                 color: AppTheme.textPrimary,
@@ -4975,7 +6062,7 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
               const Gap(12),
               Text(
                 _errorMessage!,
-                style: GoogleFonts.inter(
+                style: GoogleFonts.plusJakartaSans(
                   fontSize: Responsive.fontSize(context, 12),
                   color: AppTheme.error,
                   fontWeight: FontWeight.w700,
@@ -5007,7 +6094,7 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
                       )
                     : Text(
                         'Save Profile',
-                        style: GoogleFonts.inter(
+                        style: GoogleFonts.plusJakartaSans(
                           fontSize: Responsive.fontSize(context, 15),
                           fontWeight: FontWeight.w800,
                         ),
@@ -5044,7 +6131,7 @@ class _NotificationsSheetState extends State<_NotificationsSheet> {
           const Gap(20),
           Text(
             'Notifications',
-            style: GoogleFonts.inter(
+            style: GoogleFonts.plusJakartaSans(
               fontSize: Responsive.fontSize(context, 20),
               fontWeight: FontWeight.w800,
               color: AppTheme.textPrimary,
@@ -5053,7 +6140,7 @@ class _NotificationsSheetState extends State<_NotificationsSheet> {
           const Gap(6),
           Text(
             'These preferences are active for this session. Persistent notification delivery can be added with push setup later.',
-            style: GoogleFonts.inter(
+            style: GoogleFonts.plusJakartaSans(
               fontSize: Responsive.fontSize(context, 13),
               color: AppTheme.textSecondary,
               height: 1.5,
@@ -5290,7 +6377,7 @@ class _ChangePasswordSheetState extends State<_ChangePasswordSheet> {
                   const Gap(20),
                   Text(
                     'Change Password',
-                    style: GoogleFonts.inter(
+                    style: GoogleFonts.plusJakartaSans(
                       fontSize: Responsive.fontSize(context, 20),
                       fontWeight: FontWeight.w700,
                       color: AppTheme.textPrimary,
@@ -5299,7 +6386,7 @@ class _ChangePasswordSheetState extends State<_ChangePasswordSheet> {
                   const Gap(6),
                   Text(
                     'Enter your current password to set a new one.',
-                    style: GoogleFonts.inter(
+                    style: GoogleFonts.plusJakartaSans(
                       fontSize: Responsive.fontSize(context, 13),
                       color: AppTheme.textSecondary,
                     ),
@@ -5371,7 +6458,7 @@ class _ChangePasswordSheetState extends State<_ChangePasswordSheet> {
                       ),
                       child: Text(
                         _errorMessage!,
-                        style: GoogleFonts.inter(
+                        style: GoogleFonts.plusJakartaSans(
                           fontSize: Responsive.fontSize(context, 12),
                           fontWeight: FontWeight.w600,
                           color: AppTheme.error,
@@ -5404,7 +6491,7 @@ class _ChangePasswordSheetState extends State<_ChangePasswordSheet> {
                             )
                           : Text(
                               'Update Password',
-                              style: GoogleFonts.inter(
+                              style: GoogleFonts.plusJakartaSans(
                                 fontSize: Responsive.fontSize(context, 15),
                                 fontWeight: FontWeight.w700,
                               ),
@@ -5491,7 +6578,7 @@ class _StaffScreenState extends State<_StaffScreen> {
                   const Gap(6),
                   Text(
                     'Staff',
-                    style: GoogleFonts.inter(
+                    style: GoogleFonts.plusJakartaSans(
                       fontSize: Responsive.fontSize(context, 20),
                       fontWeight: FontWeight.w800,
                       color: AppTheme.textPrimary,
@@ -5521,7 +6608,7 @@ class _StaffScreenState extends State<_StaffScreen> {
                 alignment: Alignment.centerLeft,
                 child: Text(
                   'TEAM MEMBERS (${widget.staff.length})',
-                  style: GoogleFonts.inter(
+                  style: GoogleFonts.plusJakartaSans(
                     fontSize: Responsive.fontSize(context, 11),
                     fontWeight: FontWeight.w700,
                     color: AppTheme.textMuted,
@@ -5536,7 +6623,7 @@ class _StaffScreenState extends State<_StaffScreen> {
                   ? Center(
                       child: Text(
                         'No staff members yet. Tap + to add one.',
-                        style: GoogleFonts.inter(
+                        style: GoogleFonts.plusJakartaSans(
                           color: AppTheme.textMuted,
                           fontSize: Responsive.fontSize(context, 14),
                         ),
@@ -5619,7 +6706,7 @@ class _StaffCard extends StatelessWidget {
                   children: [
                     Text(
                       member.name,
-                      style: GoogleFonts.inter(
+                      style: GoogleFonts.plusJakartaSans(
                         fontSize: Responsive.fontSize(context, 15),
                         fontWeight: FontWeight.w800,
                         color: AppTheme.textPrimary,
@@ -5628,7 +6715,7 @@ class _StaffCard extends StatelessWidget {
                     const Gap(3),
                     Text(
                       '${member.role}  |  ${member.phone}',
-                      style: GoogleFonts.inter(
+                      style: GoogleFonts.plusJakartaSans(
                         fontSize: Responsive.fontSize(context, 12),
                         color: AppTheme.textSecondary,
                       ),
@@ -5637,7 +6724,7 @@ class _StaffCard extends StatelessWidget {
                       const Gap(2),
                       Text(
                         member.specialization,
-                        style: GoogleFonts.inter(
+                        style: GoogleFonts.plusJakartaSans(
                           fontSize: Responsive.fontSize(context, 12),
                           color: AppTheme.textMuted,
                         ),
@@ -5787,11 +6874,11 @@ class _AddStaffSheetState extends State<_AddStaffSheet> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Text(
           'Delete Staff',
-          style: GoogleFonts.inter(fontWeight: FontWeight.w800),
+          style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w800),
         ),
         content: Text(
           'Remove ${member.name} from the staff list?',
-          style: GoogleFonts.inter(
+          style: GoogleFonts.plusJakartaSans(
             fontSize: 14,
             color: AppTheme.textSecondary,
           ),
@@ -5801,14 +6888,14 @@ class _AddStaffSheetState extends State<_AddStaffSheet> {
             onPressed: () => Navigator.pop(context, false),
             child: Text(
               'Cancel',
-              style: GoogleFonts.inter(color: AppTheme.textSecondary),
+              style: GoogleFonts.plusJakartaSans(color: AppTheme.textSecondary),
             ),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
             child: Text(
               'Delete',
-              style: GoogleFonts.inter(
+              style: GoogleFonts.plusJakartaSans(
                 color: AppTheme.error,
                 fontWeight: FontWeight.w700,
               ),
@@ -6014,7 +7101,7 @@ class _AddStaffSheetState extends State<_AddStaffSheet> {
                   const Gap(20),
                   Text(
                     _isEditing ? 'Edit Staff' : 'Add Staff',
-                    style: GoogleFonts.inter(
+                    style: GoogleFonts.plusJakartaSans(
                       fontSize: Responsive.fontSize(context, 20),
                       fontWeight: FontWeight.w800,
                       color: AppTheme.textPrimary,
@@ -6023,7 +7110,7 @@ class _AddStaffSheetState extends State<_AddStaffSheet> {
                   const Gap(6),
                   Text(
                     'Doctors added here appear on the Schedule screen.',
-                    style: GoogleFonts.inter(
+                    style: GoogleFonts.plusJakartaSans(
                       fontSize: Responsive.fontSize(context, 13),
                       color: AppTheme.textSecondary,
                     ),
@@ -6100,7 +7187,7 @@ class _AddStaffSheetState extends State<_AddStaffSheet> {
                                 ? AppTheme.primaryBorder
                                 : AppTheme.divider,
                           ),
-                          labelStyle: GoogleFonts.inter(
+                          labelStyle: GoogleFonts.plusJakartaSans(
                             fontSize: 12,
                             fontWeight:
                                 selected ? FontWeight.w700 : FontWeight.w500,
@@ -6175,7 +7262,7 @@ class _AddStaffSheetState extends State<_AddStaffSheet> {
                           icon: const Icon(Icons.add_rounded, size: 18),
                           label: Text(
                             'Add',
-                            style: GoogleFonts.inter(
+                            style: GoogleFonts.plusJakartaSans(
                               fontWeight: FontWeight.w800,
                             ),
                           ),
@@ -6196,7 +7283,7 @@ class _AddStaffSheetState extends State<_AddStaffSheet> {
                         ),
                         child: Text(
                           'No unavailable duration added.',
-                          style: GoogleFonts.inter(
+                          style: GoogleFonts.plusJakartaSans(
                             fontSize: Responsive.fontSize(context, 13),
                             color: AppTheme.textMuted,
                           ),
@@ -6229,7 +7316,7 @@ class _AddStaffSheetState extends State<_AddStaffSheet> {
                                       ),
                                       maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
-                                      style: GoogleFonts.inter(
+                                      style: GoogleFonts.plusJakartaSans(
                                         fontSize:
                                             Responsive.fontSize(context, 12),
                                         fontWeight: FontWeight.w700,
@@ -6267,7 +7354,7 @@ class _AddStaffSheetState extends State<_AddStaffSheet> {
                       ),
                       child: Text(
                         _isEditing ? 'Update Staff' : 'Save Staff',
-                        style: GoogleFonts.inter(
+                        style: GoogleFonts.plusJakartaSans(
                           fontSize: Responsive.fontSize(context, 15),
                           fontWeight: FontWeight.w800,
                         ),
@@ -6285,7 +7372,7 @@ class _AddStaffSheetState extends State<_AddStaffSheet> {
                             const Icon(Icons.delete_outline_rounded, size: 18),
                         label: Text(
                           'Delete Staff',
-                          style: GoogleFonts.inter(
+                          style: GoogleFonts.plusJakartaSans(
                             fontSize: Responsive.fontSize(context, 14),
                             fontWeight: FontWeight.w700,
                           ),
@@ -6326,7 +7413,7 @@ class _MenuSection extends StatelessWidget {
       children: [
         Text(
           title.toUpperCase(),
-          style: GoogleFonts.inter(
+          style: GoogleFonts.plusJakartaSans(
             fontSize: 11,
             fontWeight: FontWeight.w600,
             color: AppTheme.textMuted,
@@ -6401,7 +7488,7 @@ class _MenuItem extends StatelessWidget {
               Expanded(
                 child: Text(
                   label,
-                  style: GoogleFonts.inter(
+                  style: GoogleFonts.plusJakartaSans(
                     fontSize: Responsive.fontSize(context, 14),
                     fontWeight: FontWeight.w500,
                     color: AppTheme.textPrimary,
@@ -6425,255 +7512,287 @@ class _PatientCard extends StatelessWidget {
     required this.patient,
     required this.index,
     required this.onCall,
-    required this.onEdit,
+    required this.onOpen,
     required this.onOpenConsultForm,
+    required this.onScheduleFollowUp,
   });
 
   final Patient patient;
   final int index;
   final VoidCallback onCall;
-  final VoidCallback onEdit;
+  final VoidCallback onOpen;
   final VoidCallback onOpenConsultForm;
+  final VoidCallback onScheduleFollowUp;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        onTap: onOpen,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppTheme.divider),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: AppTheme.divider),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.04),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
+              ),
+            ],
           ),
-        ],
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          children: [
-            Row(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
               children: [
-                Stack(
+                Row(
                   children: [
-                    CircleAvatar(
-                      radius: 26,
-                      backgroundColor: AppTheme.divider,
-                      backgroundImage: patient.avatarUrl != null
-                          ? NetworkImage(patient.avatarUrl!)
-                          : null,
-                      child: patient.avatarUrl == null
-                          ? Text(
-                              patient.name.trim().isEmpty
-                                  ? '?'
-                                  : patient.name.trim()[0].toUpperCase(),
-                              style: GoogleFonts.inter(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 18,
-                                color: AppTheme.textPrimary,
-                              ),
-                            )
-                          : null,
-                    ),
-                    Positioned(
-                      bottom: 2,
-                      right: 2,
-                      child: Container(
-                        width: 10,
-                        height: 10,
-                        decoration: BoxDecoration(
-                          color: patient.isOnline
-                              ? const Color(0xFF22C55E)
-                              : const Color(0xFFF59E0B),
-                          shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white, width: 1.5),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const Gap(12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        patient.name,
-                        style: GoogleFonts.inter(
-                          fontSize: Responsive.fontSize(context, 15),
-                          fontWeight: FontWeight.w700,
-                          color: AppTheme.textPrimary,
-                        ),
-                      ),
-                      const Gap(3),
-                      Text(
-                        '${patient.age}Y • ${patient.gender}  |  ${patient.patientId}',
-                        style: GoogleFonts.inter(
-                          fontSize: Responsive.fontSize(context, 12),
-                          color: AppTheme.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (patient.isLinked)
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEEFDF4),
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(
-                          color:
-                              const Color(0xFF22C55E).withValues(alpha: 0.3)),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
+                    Stack(
                       children: [
-                        const Icon(Icons.link_rounded,
-                            size: 12, color: Color(0xFF16A34A)),
-                        const Gap(3),
-                        Text(
-                          'LINKED',
-                          style: GoogleFonts.inter(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                            color: const Color(0xFF16A34A),
-                            letterSpacing: 0.5,
+                        CircleAvatar(
+                          radius: 26,
+                          backgroundColor: AppTheme.divider,
+                          backgroundImage: patient.avatarUrl != null
+                              ? NetworkImage(patient.avatarUrl!)
+                              : null,
+                          child: patient.avatarUrl == null
+                              ? Text(
+                                  patient.name.trim().isEmpty
+                                      ? '?'
+                                      : patient.name.trim()[0].toUpperCase(),
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 18,
+                                    color: AppTheme.textPrimary,
+                                  ),
+                                )
+                              : null,
+                        ),
+                        Positioned(
+                          bottom: 2,
+                          right: 2,
+                          child: Container(
+                            width: 10,
+                            height: 10,
+                            decoration: BoxDecoration(
+                              color: patient.isOnline
+                                  ? const Color(0xFF22C55E)
+                                  : const Color(0xFFF59E0B),
+                              shape: BoxShape.circle,
+                              border:
+                                  Border.all(color: Colors.white, width: 1.5),
+                            ),
                           ),
                         ),
                       ],
                     ),
-                  ),
-              ],
-            ),
-            const Gap(12),
-            Divider(color: AppTheme.divider, height: 1),
-            const Gap(12),
-            if (patient.treatments.isNotEmpty) ...[
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: patient.treatments.take(3).map((t) {
-                    return Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: AppTheme.primaryLight,
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: AppTheme.primaryBorder),
+                    const Gap(12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            patient.name,
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: Responsive.fontSize(context, 15),
+                              fontWeight: FontWeight.w700,
+                              color: AppTheme.textPrimary,
+                            ),
+                          ),
+                          const Gap(3),
+                          Text(
+                            '${patient.age}Y • ${patient.gender}  |  ${patient.patientId}',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: Responsive.fontSize(context, 12),
+                              color: AppTheme.textSecondary,
+                            ),
+                          ),
+                        ],
                       ),
-                      child: Text(
-                        t,
-                        style: GoogleFonts.inter(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w600,
-                          color: AppTheme.primary,
+                    ),
+                    if (patient.isLinked)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFEEFDF4),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                              color: const Color(0xFF22C55E)
+                                  .withValues(alpha: 0.3)),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.link_rounded,
+                                size: 12, color: Color(0xFF16A34A)),
+                            const Gap(3),
+                            Text(
+                              'LINKED',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: const Color(0xFF16A34A),
+                                letterSpacing: 0.5,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    );
-                  }).toList(),
-                ),
-              ),
-              const Gap(12),
-              Divider(color: AppTheme.divider, height: 1),
-              const Gap(12),
-            ],
-            if (patient.finalizedTreatmentAmount > 0 ||
-                patient.billingRecords.isNotEmpty) ...[
-              Row(
-                children: [
-                  Expanded(
-                    child: _MiniAmountBlock(
-                      label: 'FINALIZED',
-                      value: _formatCurrency(patient.finalizedTreatmentAmount),
-                    ),
-                  ),
-                  Expanded(
-                    child: _MiniAmountBlock(
-                      label: 'PAID',
-                      value: _formatCurrency(patient.amountPaid),
-                    ),
-                  ),
-                  Expanded(
-                    child: _MiniAmountBlock(
-                      label: 'PENDING',
-                      value: _formatCurrency(patient.amountPending),
-                    ),
-                  ),
-                ],
-              ),
-              const Gap(12),
-              Divider(color: AppTheme.divider, height: 1),
-              const Gap(12),
-            ],
-            Row(
-              children: [
-                Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    color: AppTheme.primary.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Icon(Icons.calendar_today_rounded,
-                      size: 15, color: AppTheme.primary),
-                ),
-                const Gap(10),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'NEXT VISIT',
-                      style: GoogleFonts.inter(
-                        fontSize: Responsive.fontSize(context, 10),
-                        fontWeight: FontWeight.w600,
-                        color: AppTheme.textMuted,
-                        letterSpacing: 0.6,
-                      ),
-                    ),
-                    const Gap(1),
-                    Text(
-                      patient.nextVisit,
-                      style: GoogleFonts.inter(
-                        fontSize: Responsive.fontSize(context, 13),
-                        fontWeight: FontWeight.w600,
-                        color: AppTheme.textPrimary,
-                      ),
-                    ),
                   ],
                 ),
-                const Spacer(),
-                GestureDetector(
-                  onTap: onCall,
-                  child: Icon(Icons.phone_outlined,
-                      size: 20, color: AppTheme.textSecondary),
-                ),
-                const Gap(14),
-                GestureDetector(
-                  onTap: onOpenConsultForm,
-                  child: Icon(Icons.picture_as_pdf_outlined,
-                      size: 20, color: AppTheme.textSecondary),
-                ),
-                const Gap(14),
-                GestureDetector(
-                  onTap: onEdit,
-                  child: Icon(Icons.chevron_right_rounded,
-                      size: 22, color: AppTheme.textSecondary),
+                const Gap(12),
+                Divider(color: AppTheme.divider, height: 1),
+                const Gap(12),
+                if (patient.treatments.isNotEmpty) ...[
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: patient.treatments.take(3).map((t) {
+                        return Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: AppTheme.primaryLight,
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(color: AppTheme.primaryBorder),
+                          ),
+                          child: Text(
+                            t,
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                              color: AppTheme.primary,
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                  const Gap(12),
+                  Divider(color: AppTheme.divider, height: 1),
+                  const Gap(12),
+                ],
+                if (patient.finalizedTreatmentAmount > 0 ||
+                    patient.billingRecords.isNotEmpty) ...[
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _MiniAmountBlock(
+                          label: 'FINALIZED',
+                          value:
+                              _formatCurrency(patient.finalizedTreatmentAmount),
+                        ),
+                      ),
+                      Expanded(
+                        child: _MiniAmountBlock(
+                          label: 'PAID',
+                          value: _formatCurrency(patient.amountPaid),
+                        ),
+                      ),
+                      Expanded(
+                        child: _MiniAmountBlock(
+                          label: 'PENDING',
+                          value: _formatCurrency(patient.amountPending),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const Gap(12),
+                  Divider(color: AppTheme.divider, height: 1),
+                  const Gap(12),
+                ],
+                Row(
+                  children: [
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: AppTheme.primary.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Icon(Icons.calendar_today_rounded,
+                          size: 15, color: AppTheme.primary),
+                    ),
+                    const Gap(10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'NEXT VISIT',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: Responsive.fontSize(context, 10),
+                              fontWeight: FontWeight.w600,
+                              color: AppTheme.textMuted,
+                              letterSpacing: 0.6,
+                            ),
+                          ),
+                          const Gap(1),
+                          Text(
+                            patient.nextVisit.trim().isEmpty
+                                ? 'Not scheduled'
+                                : patient.nextVisit,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: Responsive.fontSize(context, 13),
+                              fontWeight: FontWeight.w600,
+                              color: AppTheme.textPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    _PatientIconAction(
+                      icon: Icons.phone_outlined,
+                      onTap: onCall,
+                    ),
+                    _PatientIconAction(
+                      icon: Icons.event_available_outlined,
+                      onTap: onScheduleFollowUp,
+                    ),
+                    _PatientIconAction(
+                      icon: Icons.picture_as_pdf_outlined,
+                      onTap: onOpenConsultForm,
+                    ),
+                    Icon(Icons.chevron_right_rounded,
+                        size: 22, color: AppTheme.textSecondary),
+                  ],
                 ),
               ],
             ),
-          ],
+          ),
         ),
       ),
     )
         .animate(delay: Duration(milliseconds: 120 + index * 80))
         .fadeIn(duration: 350.ms)
         .slideY(begin: 0.15, end: 0);
+  }
+}
+
+class _PatientIconAction extends StatelessWidget {
+  const _PatientIconAction({
+    required this.icon,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      onPressed: onTap,
+      visualDensity: VisualDensity.compact,
+      icon: Icon(icon, size: 20, color: AppTheme.textSecondary),
+    );
   }
 }
 
@@ -6726,7 +7845,7 @@ class _BottomNav extends StatelessWidget {
                       const Gap(3),
                       Text(
                         item.$3,
-                        style: GoogleFonts.inter(
+                        style: GoogleFonts.plusJakartaSans(
                           fontSize: 10,
                           fontWeight:
                               selected ? FontWeight.w600 : FontWeight.w400,

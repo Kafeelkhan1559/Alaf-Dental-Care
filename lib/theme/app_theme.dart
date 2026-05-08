@@ -2,57 +2,93 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 class AppTheme {
-  // Brand colors (from mockup)
-  static const Color primary = Color(0xFF6C63FF);
-  static const Color primaryLight = Color(0xFFF0EEFF);
-  static const Color primaryBorder = Color(0xFFD4CFFF);
-  static const Color accent = Color(0xFFFF4D8B);
-  static const Color accentLight = Color(0xFFFFF0F5);
-  static const Color accentBorder = Color(0xFFFFD6E7);
+  // Dental care brand system
+  static const Color primary = Color(0xFF087E8B);
+  static const Color primaryDark = Color(0xFF075E68);
+  static const Color primaryLight = Color(0xFFE6F8FA);
+  static const Color primaryBorder = Color(0xFFBCEBF0);
+  static const Color accent = Color(0xFF3157C9);
+  static const Color accentLight = Color(0xFFEDF2FF);
+  static const Color accentBorder = Color(0xFFC9D6FF);
+  static const Color coral = Color(0xFFFF6B5F);
+  static const Color mint = Color(0xFF44C7A1);
+  static const Color success = Color(0xFF10B981);
+  static const Color successLight = Color(0xFFF0FDF4);
+  static const Color successBorder = Color(0xFFD1FAE5);
+  static const Color warning = Color(0xFFF59E0B);
+  static const Color warningLight = Color(0xFFFFFBEB);
+  static const Color warningBorder = Color(0xFFFCD34D);
   static const Color surface = Color(0xFFFFFFFF);
-  static const Color background = Color(0xFFF8F9FC);
-  static const Color textPrimary = Color(0xFF1A1A2E);
-  static const Color textSecondary = Color(0xFF6B7280);
-  static const Color textMuted = Color(0xFF9CA3AF);
+  static const Color surfaceTint = Color(0xFFF7FCFC);
+  static const Color background = Color(0xFFF3F8F9);
+  static const Color textPrimary = Color(0xFF14272B);
+  static const Color textSecondary = Color(0xFF5F7175);
+  static const Color textMuted = Color(0xFF8CA0A5);
   static const Color error = Color(0xFFE53935);
   static const Color errorLight = Color(0xFFFFF5F5);
-  static const Color divider = Color(0xFFE5E7EB);
-  static const Color cardBorder = Color(0xFFE9ECF0);
+  static const Color divider = Color(0xFFDDE8EA);
+  static const Color cardBorder = Color(0xFFE3EEF0);
 
   static ThemeData get theme => ThemeData(
         useMaterial3: true,
         scaffoldBackgroundColor: surface,
         colorScheme: const ColorScheme.light(
           primary: primary,
+          secondary: accent,
           surface: surface,
           error: error,
+          onSurface: textPrimary,
         ),
-        textTheme: GoogleFonts.interTextTheme().copyWith(
-          displayLarge: GoogleFonts.inter(
+        textTheme: GoogleFonts.plusJakartaSansTextTheme().copyWith(
+          displayLarge: GoogleFonts.plusJakartaSans(
             fontSize: 28,
             fontWeight: FontWeight.w800,
             color: textPrimary,
-            letterSpacing: -0.5,
+            letterSpacing: 0,
           ),
-          headlineMedium: GoogleFonts.inter(
+          headlineMedium: GoogleFonts.plusJakartaSans(
             fontSize: 22,
             fontWeight: FontWeight.w700,
             color: textPrimary,
-            letterSpacing: -0.3,
+            letterSpacing: 0,
           ),
-          bodyLarge: GoogleFonts.inter(
+          bodyLarge: GoogleFonts.plusJakartaSans(
             fontSize: 15,
             fontWeight: FontWeight.w400,
             color: textSecondary,
           ),
-          bodyMedium: GoogleFonts.inter(
+          bodyMedium: GoogleFonts.plusJakartaSans(
             fontSize: 13,
             color: textSecondary,
           ),
-          labelLarge: GoogleFonts.inter(
+          labelLarge: GoogleFonts.plusJakartaSans(
             fontSize: 16,
             fontWeight: FontWeight.w600,
             color: Colors.white,
+          ),
+        ),
+        elevatedButtonTheme: ElevatedButtonThemeData(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: primary,
+            foregroundColor: Colors.white,
+            elevation: 0,
+            minimumSize: const Size.fromHeight(52),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+            textStyle: GoogleFonts.plusJakartaSans(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        cardTheme: CardThemeData(
+          color: surface,
+          elevation: 0,
+          margin: EdgeInsets.zero,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: const BorderSide(color: cardBorder),
           ),
         ),
         inputDecorationTheme: InputDecorationTheme(
