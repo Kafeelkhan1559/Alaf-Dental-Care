@@ -787,7 +787,7 @@ Future<Uint8List> _buildPatientConsultFormPdf(
     );
   }
 
-  pw.Widget checkLine(String text) {
+  pw.Widget checkLine(String text, bool checked) {
     return pw.Padding(
       padding: const pw.EdgeInsets.only(bottom: 8),
       child: pw.Row(
@@ -800,6 +800,14 @@ Future<Uint8List> _buildPatientConsultFormPdf(
             decoration: pw.BoxDecoration(
               border: pw.Border.all(color: PdfColors.grey700, width: 1),
             ),
+            child: checked
+                ? pw.Container(
+                    width: 6,
+                    height: 6,
+                    margin: const pw.EdgeInsets.all(1.5),
+                    color: PdfColors.grey700,
+                  )
+                : null,
           ),
           pw.Expanded(
             child: pw.Text(text, style: const pw.TextStyle(fontSize: 10)),
@@ -920,18 +928,10 @@ Future<Uint8List> _buildPatientConsultFormPdf(
           style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold),
         ),
         pw.SizedBox(height: 8),
-        checkLine(
-          'I confirm that the information provided above is accurate to the best of my knowledge.',
-        ),
-        checkLine(
-          'I understand the proposed consultation/treatment, expected benefits, possible risks, alternatives, and estimated costs have been explained to me.',
-        ),
-        checkLine(
-          'I agree to the clinic terms and conditions, including payment responsibility, appointment changes, and medical record handling.',
-        ),
-        checkLine(
-          'I consent to receive consultation and dental care from Alaf Dental Care.',
-        ),
+        ..._defaultConsentConditions.map((condition) {
+          final agreed = patient.consentForms.contains(condition);
+          return checkLine(condition, agreed);
+        }),
         pw.SizedBox(height: 24),
         pw.Row(
           children: [
@@ -942,7 +942,7 @@ Future<Uint8List> _buildPatientConsultFormPdf(
                   pw.Container(height: 1, color: PdfColors.grey600),
                   pw.SizedBox(height: 6),
                   pw.Text(
-                    'Patient Signature (optional for now)',
+                    'Patient Signature',
                     style: const pw.TextStyle(fontSize: 9),
                   ),
                 ],
@@ -957,6 +957,24 @@ Future<Uint8List> _buildPatientConsultFormPdf(
                   pw.SizedBox(height: 6),
                   pw.Text('Date', style: const pw.TextStyle(fontSize: 9)),
                 ],
+              ),
+            ),
+          ],
+        ),
+        pw.SizedBox(height: 6),
+        pw.Row(
+          children: [
+            pw.Expanded(
+              child: pw.Text(
+                patient.name,
+                style: const pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold),
+              ),
+            ),
+            pw.SizedBox(width: 24),
+            pw.Expanded(
+              child: pw.Text(
+                generatedOn,
+                style: const pw.TextStyle(fontSize: 12),
               ),
             ),
           ],
@@ -980,12 +998,14 @@ class _ScheduleVisitRequest {
     this.doctorName,
     this.date,
     this.slot,
+    this.cancel = false,
   });
 
   final Patient? patient;
   final String? doctorName;
   final DateTime? date;
   final TimeOfDay? slot;
+  final bool cancel;
 }
 
 // ─── Screen ───────────────────────────────────────────────────────────────────
@@ -1444,6 +1464,28 @@ class _PatientsScreenState extends State<PatientsScreen> {
   Future<Patient?> _openScheduleVisitSheet([
     _ScheduleVisitRequest request = const _ScheduleVisitRequest(),
   ]) async {
+    if (request.cancel && request.patient != null) {
+      // Cancel the visit
+      final patient = request.patient!;
+      final updatedPatient = patient.copyWith(
+        nextVisit: '',
+        nextVisitAt: null,
+        nextVisitAmount: 0,
+      );
+      await _savePatientWithFallbackMessage(updatedPatient);
+      setState(() {
+        final index = _patients.indexWhere((item) => item.id == patient.id);
+        if (index != -1) {
+          _patients[index] = updatedPatient;
+          _rebuildPatientDerivedData();
+        }
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Visit cancelled successfully.')),
+      );
+      return updatedPatient;
+    }
+
     if (_patients.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -2289,6 +2331,9 @@ class _ScheduleTabState extends State<_ScheduleTab> {
                                 slot: slot,
                               ),
                             ),
+                    onScheduleVisit: widget.onScheduleVisit,
+                    selectedDoctor: _selectedDoctor!,
+                    selectedDate: _selectedDate,
                   );
                 },
               ),
@@ -2750,6 +2795,9 @@ class _ScheduleSlotCard extends StatelessWidget {
     required this.onSlotTap,
     required this.onBook,
     required this.onMarkPaid,
+    required this.onScheduleVisit,
+    required this.selectedDoctor,
+    required this.selectedDate,
   });
 
   final TimeOfDay slot;
@@ -2758,6 +2806,9 @@ class _ScheduleSlotCard extends StatelessWidget {
   final VoidCallback? onSlotTap;
   final VoidCallback? onBook;
   final VoidCallback? onMarkPaid;
+  final ValueChanged<_ScheduleVisitRequest> onScheduleVisit;
+  final String selectedDoctor;
+  final DateTime selectedDate;
 
   @override
   Widget build(BuildContext context) {
@@ -2884,34 +2935,67 @@ class _ScheduleSlotCard extends StatelessWidget {
                     const Spacer(),
                     Divider(color: AppTheme.divider, height: 1),
                     const Gap(10),
-                    // ── Only Mark Paid button; tapping card opens Schedule Visit ──
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton(
-                        onPressed: isPaid
-                            ? null
-                            : () {
-                                // stop propagation to GestureDetector
-                                onMarkPaid?.call();
-                              },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppTheme.primary,
-                          foregroundColor: Colors.white,
-                          disabledBackgroundColor:
-                              AppTheme.primary.withValues(alpha: 0.4),
-                          elevation: 0,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: () {
+                              // Cancel booking
+                              onScheduleVisit(
+                                _ScheduleVisitRequest(
+                                  patient: patient,
+                                  doctorName: selectedDoctor,
+                                  date: selectedDate,
+                                  slot: slot,
+                                  cancel: true,
+                                ),
+                              );
+                            },
+                            style: OutlinedButton.styleFrom(
+                              side: BorderSide(color: AppTheme.error),
+                              foregroundColor: AppTheme.error,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                            child: Text(
+                              'Cancel',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                           ),
                         ),
-                        child: Text(
-                          isPaid ? 'Billed ✓' : 'Mark Paid',
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
+                        const Gap(8),
+                        Expanded(
+                          child: ElevatedButton(
+                            onPressed: isPaid
+                                ? null
+                                : () {
+                                    // stop propagation to GestureDetector
+                                    onMarkPaid?.call();
+                                  },
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppTheme.primary,
+                              foregroundColor: Colors.white,
+                              disabledBackgroundColor:
+                                  AppTheme.primary.withValues(alpha: 0.4),
+                              elevation: 0,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                            child: Text(
+                              isPaid ? 'Billed ✓' : 'Mark Paid',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                           ),
                         ),
-                      ),
+                      ],
                     ),
                   ] else ...[
                     const Spacer(),
@@ -3686,6 +3770,20 @@ class _AddPatientSheetState extends State<_AddPatientSheet> {
     return null;
   }
 
+  String? _phoneValidator(String? value) {
+    final requiredError = _requiredValidator(value);
+    if (requiredError != null) return requiredError;
+
+    final phone = value!.trim();
+    if (phone.length > 10) {
+      return 'Mobile number should not exceed 10 digits';
+    }
+    if (!RegExp(r'^\d{10}$').hasMatch(phone)) {
+      return 'Enter a valid 10-digit mobile number';
+    }
+    return null;
+  }
+
   void _toggleDiagnosis(String diagnosis) {
     setState(() {
       if (_selectedDiagnoses.contains(diagnosis)) {
@@ -3880,7 +3978,7 @@ class _AddPatientSheetState extends State<_AddPatientSheet> {
                     controller: _phoneController,
                     textInputAction: TextInputAction.next,
                     keyboardType: TextInputType.phone,
-                    validator: _requiredValidator,
+                    validator: _phoneValidator,
                     decoration: const InputDecoration(
                       labelText: 'Mobile Number',
                       prefixIcon: Icon(Icons.phone_outlined),
@@ -3998,6 +4096,7 @@ class _AddPatientSheetState extends State<_AddPatientSheet> {
                     controller: _finalizedAmountController,
                     textInputAction: TextInputAction.next,
                     keyboardType: TextInputType.number,
+                    validator: _requiredValidator,
                     decoration: const InputDecoration(
                       labelText: 'Finalized Treatment Amount',
                       hintText: 'Total amount agreed for treatment',
@@ -4739,51 +4838,6 @@ class _PatientDetailScreenState extends State<_PatientDetailScreen> {
                   _PatientCaseTools(
                     onMedia: _openCaseMedia,
                   ),
-                  const Gap(18),
-                  const _SectionLabel(title: 'Treatment Timeline'),
-                  const Gap(8),
-                  if (_patient.timelineEntries.isEmpty)
-                    const _PatientDetailPanel(
-                      child: Text('No case history added yet.'),
-                    )
-                  else
-                    ..._patient.timelineEntries.map((entry) {
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: _PatientDetailPanel(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                entry.title,
-                                style: GoogleFonts.plusJakartaSans(
-                                  fontSize: Responsive.fontSize(context, 14),
-                                  fontWeight: FontWeight.w900,
-                                  color: AppTheme.textPrimary,
-                                ),
-                              ),
-                              const Gap(4),
-                              Text(
-                                '${_formatBillingDate(context, entry.date)} | ${_formatCurrency(entry.amount)}',
-                                style: GoogleFonts.plusJakartaSans(
-                                  fontSize: Responsive.fontSize(context, 11),
-                                  fontWeight: FontWeight.w700,
-                                  color: AppTheme.primary,
-                                ),
-                              ),
-                              if (entry.notes.isNotEmpty) ...[
-                                const Gap(6),
-                                Text(entry.notes),
-                              ],
-                              if (entry.followUpReason.isNotEmpty) ...[
-                                const Gap(6),
-                                Text('Follow-up: ${entry.followUpReason}'),
-                              ],
-                            ],
-                          ),
-                        ),
-                      );
-                    }),
                   const Gap(16),
                   const _SectionLabel(title: 'Tooth Map'),
                   const Gap(8),
@@ -4827,47 +4881,17 @@ class _PatientDetailScreenState extends State<_PatientDetailScreen> {
                     onOpenMedia: _openCaseMedia,
                   ),
                   const Gap(16),
-                  const _SectionLabel(title: 'Estimate & Consent'),
+                  const _SectionLabel(title: 'Notes'),
                   const Gap(8),
                   _PatientDetailPanel(
-                    child: Column(
-                      children: [
-                        _PatientDetailRow(
-                          label: 'Estimate',
-                          value: _patient.estimateNotes.trim().isEmpty
-                              ? 'No quotation notes added.'
-                              : _patient.estimateNotes,
-                        ),
-                        const Divider(height: 22),
-                        _PatientDetailRow(
-                          label: 'Consent',
-                          value: _patient.consentForms.isEmpty
-                              ? 'No consent forms recorded.'
-                              : _patient.consentForms.join(', '),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const Gap(16),
-                  const _SectionLabel(title: 'Clinical Notes'),
-                  const Gap(8),
-                  _PatientDetailPanel(
-                    child: Column(
-                      children: [
-                        _PatientDetailRow(
-                          label: 'Medications',
-                          value: _patient.currentMedications.trim().isEmpty
-                              ? 'Not recorded'
-                              : _patient.currentMedications,
-                        ),
-                        const Divider(height: 22),
-                        _PatientDetailRow(
-                          label: 'Social history',
-                          value: _patient.socialHistory.trim().isEmpty
-                              ? 'Not recorded'
-                              : _patient.socialHistory,
-                        ),
-                      ],
+                    child: Text(
+                      _patient.estimateNotes.trim().isEmpty
+                          ? 'No notes added.'
+                          : _patient.estimateNotes,
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: Responsive.fontSize(context, 14),
+                        color: AppTheme.textPrimary,
+                      ),
                     ),
                   ),
                 ],
@@ -7594,55 +7618,6 @@ class _PatientCard extends StatelessWidget {
                   Divider(color: AppTheme.divider, height: 1),
                   const Gap(12),
                 ],
-                Row(
-                  children: [
-                    Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(
-                        color: AppTheme.successLight,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Icon(
-                        Icons.fact_check_outlined,
-                        size: 16,
-                        color: AppTheme.success,
-                      ),
-                    ),
-                    const Gap(10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'CONSENT FORM',
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: Responsive.fontSize(context, 10),
-                              fontWeight: FontWeight.w600,
-                              color: AppTheme.textMuted,
-                              letterSpacing: 0.6,
-                            ),
-                          ),
-                          const Gap(1),
-                          Text(
-                            '${patient.consentForms.length}/${_defaultConsentConditions.length} agreed'
-                            '${patient.consentSignature.trim().isEmpty ? '' : ' • Signed: ${patient.consentSignature}'}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: Responsive.fontSize(context, 13),
-                              fontWeight: FontWeight.w600,
-                              color: AppTheme.textPrimary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const Gap(12),
-                Divider(color: AppTheme.divider, height: 1),
-                const Gap(12),
                 if (patient.finalizedTreatmentAmount > 0 ||
                     patient.billingRecords.isNotEmpty) ...[
                   Row(
