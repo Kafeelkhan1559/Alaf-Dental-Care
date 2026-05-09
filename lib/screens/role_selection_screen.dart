@@ -19,24 +19,28 @@ class RoleSelectionScreen extends StatefulWidget {
 class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
   UserRole? _selectedRole;
 
-  void _selectRole(UserRole role) {
+  Future<void> _selectRole(UserRole role) async {
     setState(() => _selectedRole = role);
-    Future.delayed(const Duration(milliseconds: 200), () {
-      if (!mounted) return;
-      Navigator.of(context)
-          .push(PageRouteBuilder(
-            pageBuilder: (_, animation, __) => LoginScreen(role: role),
-            transitionsBuilder: (_, animation, __, child) => SlideTransition(
-              position:
-                  Tween<Offset>(begin: const Offset(1.0, 0.0), end: Offset.zero)
-                      .animate(CurvedAnimation(
-                          parent: animation, curve: Curves.easeOutCubic)),
-              child: child,
-            ),
-            transitionDuration: const Duration(milliseconds: 380),
-          ))
-          .then((_) => setState(() => _selectedRole = null));
-    });
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    if (!mounted) return;
+
+    await Navigator.of(context).push(
+      PageRouteBuilder(
+        pageBuilder: (_, animation, __) => LoginScreen(role: role),
+        transitionsBuilder: (_, animation, __, child) => SlideTransition(
+          position:
+              Tween<Offset>(begin: const Offset(1.0, 0.0), end: Offset.zero)
+                  .animate(CurvedAnimation(
+                      parent: animation, curve: Curves.easeOutCubic)),
+          child: child,
+        ),
+        transitionDuration: const Duration(milliseconds: 380),
+      ),
+    );
+
+    if (mounted) {
+      setState(() => _selectedRole = null);
+    }
   }
 
   @override

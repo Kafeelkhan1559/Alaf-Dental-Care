@@ -22,8 +22,9 @@ class Responsive {
   /// Horizontal page padding — grows with screen width.
   static double pagePadding(BuildContext context) {
     final w = MediaQuery.sizeOf(context).width;
-    if (w >= _tabletMax) return w * 0.28;
-    if (w >= _mobileMax) return w * 0.12;
+    if (w >= 1400) return 200.0; // Cap for very large screens
+    if (w >= _tabletMax) return w * 0.15; // Reduced from 0.28
+    if (w >= _mobileMax) return w * 0.08; // Reduced from 0.12
     return 24.0;
   }
 

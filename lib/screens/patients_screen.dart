@@ -44,6 +44,7 @@ class Patient {
     this.prescriptions = const [],
     this.estimateNotes = '',
     this.consentForms = const [],
+    this.consentSignature = '',
     this.isLinked = false,
     this.isOnline = false,
     this.avatarUrl,
@@ -71,9 +72,18 @@ class Patient {
   final List<PrescriptionItem> prescriptions;
   final String estimateNotes;
   final List<String> consentForms;
+  final String consentSignature;
   final bool isLinked;
   final bool isOnline;
   final String? avatarUrl;
+
+  String get searchableText => '$name $patientId $assignedDoctor'.toLowerCase();
+
+  DateTime? get visitDateTime {
+    final value = nextVisitAt;
+    if (value == null || value.isEmpty) return null;
+    return DateTime.tryParse(value);
+  }
 
   int get amountPaid {
     return billingRecords.fold<int>(
@@ -136,6 +146,7 @@ class Patient {
       consentForms: (json['consentForms'] as List<dynamic>? ?? [])
           .map((item) => item.toString())
           .toList(),
+      consentSignature: json['consentSignature'] as String? ?? '',
       isLinked: json['isLinked'] as bool? ?? false,
       isOnline: json['isOnline'] as bool? ?? false,
       avatarUrl: json['avatarUrl'] as String?,
@@ -168,6 +179,7 @@ class Patient {
       'prescriptions': prescriptions.map((item) => item.toJson()).toList(),
       'estimateNotes': estimateNotes,
       'consentForms': consentForms,
+      'consentSignature': consentSignature,
       'isLinked': isLinked,
       'isOnline': isOnline,
       'avatarUrl': avatarUrl,
@@ -197,6 +209,7 @@ class Patient {
     List<PrescriptionItem>? prescriptions,
     String? estimateNotes,
     List<String>? consentForms,
+    String? consentSignature,
     bool? isLinked,
     bool? isOnline,
     String? avatarUrl,
@@ -226,6 +239,7 @@ class Patient {
       prescriptions: prescriptions ?? this.prescriptions,
       estimateNotes: estimateNotes ?? this.estimateNotes,
       consentForms: consentForms ?? this.consentForms,
+      consentSignature: consentSignature ?? this.consentSignature,
       isLinked: isLinked ?? this.isLinked,
       isOnline: isOnline ?? this.isOnline,
       avatarUrl: avatarUrl ?? this.avatarUrl,
@@ -371,6 +385,13 @@ class CaseMedia {
       'kind': kind,
     };
   }
+}
+
+bool _isLocalMediaPath(String value) {
+  final lower = value.toLowerCase();
+  return value.isNotEmpty &&
+      !lower.startsWith('http://') &&
+      !lower.startsWith('https://');
 }
 
 class PrescriptionItem {
@@ -618,6 +639,14 @@ const int _staffAvailabilityLatestMinutes = 24 * 60;
 const int _staffAvailabilityStepMinutes = 15;
 const int _clinicSlotDurationMinutes = 60;
 
+const List<String> _defaultConsentConditions = [
+  'I confirm that the information provided is accurate.',
+  'I consent to dental examination, diagnosis, and treatment planning.',
+  'I understand treatment benefits, risks, alternatives, and estimated costs.',
+  'I consent to prescriptions, X-rays, photos, and records needed for care.',
+  'I agree to clinic privacy, billing, and appointment policies.',
+];
+
 class _ClinicDoctors {
   static const List<String> fallbackNames = [
     'Sarah Wilson',
@@ -663,9 +692,7 @@ List<TimeOfDay> _appointmentSlotsForDoctor(
 }
 
 DateTime? _parseVisitDateTime(Patient patient) {
-  final value = patient.nextVisitAt;
-  if (value == null || value.isEmpty) return null;
-  return DateTime.tryParse(value);
+  return patient.visitDateTime;
 }
 
 DateTime _dateOnly(DateTime date) {
@@ -680,6 +707,10 @@ String _dateKey(DateTime date) {
 
 DateTime _combineDateAndTime(DateTime date, TimeOfDay time) {
   return DateTime(date.year, date.month, date.day, time.hour, time.minute);
+}
+
+bool _isFutureSlot(DateTime date, TimeOfDay slot) {
+  return _combineDateAndTime(date, slot).isAfter(DateTime.now());
 }
 
 int _minutesFromTime(TimeOfDay time) => time.hour * 60 + time.minute;
@@ -727,6 +758,9 @@ Future<Uint8List> _buildPatientConsultFormPdf(
   final consentSummary = patient.consentForms.isEmpty
       ? 'Not recorded'
       : patient.consentForms.join(', ');
+  final consentSignature = patient.consentSignature.trim().isEmpty
+      ? patient.name
+      : patient.consentSignature;
 
   pw.Widget infoRow(String label, String value) {
     return pw.Padding(
@@ -864,6 +898,7 @@ Future<Uint8List> _buildPatientConsultFormPdf(
                     : patient.estimateNotes,
               ),
               infoRow('Consent Forms', consentSummary),
+              infoRow('Consent Signature', consentSignature),
               infoRow(
                 'Current Medications',
                 patient.currentMedications.isEmpty
@@ -982,20 +1017,24 @@ class _PatientsScreenState extends State<PatientsScreen> {
     if (_searchQuery.isEmpty) return _patients;
     final q = _searchQuery.toLowerCase();
     return _patients.where((p) {
-      return p.name.toLowerCase().contains(q) ||
-          p.patientId.toLowerCase().contains(q) ||
-          p.phone.contains(q);
+      return p.searchableText.contains(q) || p.phone.contains(q);
     }).toList();
   }
 
   void _rebuildPatientDerivedData() {
-    final scheduled = _patients
-        .where((patient) => _parseVisitDateTime(patient) != null)
-        .toList();
-    scheduled.sort((a, b) {
-      return _parseVisitDateTime(a)!.compareTo(_parseVisitDateTime(b)!);
-    });
-    _scheduledPatients = List.unmodifiable(scheduled);
+    final scheduled = <({Patient patient, DateTime visitAt})>[];
+
+    for (final patient in _patients) {
+      final visitAt = patient.visitDateTime;
+      if (visitAt != null) {
+        scheduled.add((patient: patient, visitAt: visitAt));
+      }
+    }
+
+    scheduled.sort((a, b) => a.visitAt.compareTo(b.visitAt));
+    _scheduledPatients = List.unmodifiable(
+      scheduled.map((entry) => entry.patient),
+    );
   }
 
   void _rebuildStaffDerivedData() {
@@ -1279,6 +1318,59 @@ class _PatientsScreenState extends State<PatientsScreen> {
     await prefs.setString(_staffStorageKey, encoded);
   }
 
+  Future<void> _backupAppDataToLocalDevice() async {
+    final user = FirebaseAuth.instance.currentUser;
+    final now = DateTime.now();
+    final timestamp = now
+        .toIso8601String()
+        .replaceAll(RegExp(r'[:.]'), '-')
+        .replaceFirst(RegExp(r'-\d{3,6}$'), '');
+    final fileName = 'alaf-dental-care-backup-$timestamp.json';
+    final backup = <String, dynamic>{
+      'app': 'ALAF DENTAL CARE',
+      'schemaVersion': 1,
+      'createdAt': now.toIso8601String(),
+      'user': {
+        'uid': user?.uid,
+        'email': user?.email,
+        'displayName': user?.displayName,
+      },
+      'patients': _patients.map((patient) => patient.toJson()).toList(),
+      'staff': _staff.map((member) => member.toJson()).toList(),
+    };
+
+    try {
+      final path = await const MethodChannel('com.alafdental/backup')
+          .invokeMethod<String>('saveBackup', {
+        'fileName': fileName,
+        'content': const JsonEncoder.withIndent('  ').convert(backup),
+      });
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            path == null || path.isEmpty
+                ? 'Backup saved to Downloads.'
+                : 'Backup saved to $path.',
+          ),
+        ),
+      );
+    } on PlatformException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.message ?? 'Could not create backup.')),
+      );
+    } on MissingPluginException {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Local backup is available on Android builds.'),
+        ),
+      );
+    }
+  }
+
   Widget _buildBody() {
     switch (_currentTab) {
       case 1:
@@ -1308,6 +1400,7 @@ class _PatientsScreenState extends State<PatientsScreen> {
         return _MeTab(
           onLogout: _handleLogout,
           onOpenStaff: _openStaffScreen,
+          onBackupData: _backupAppDataToLocalDevice,
         );
       default:
         return _PatientsTab(
@@ -1642,7 +1735,10 @@ class _PatientsScreenState extends State<PatientsScreen> {
       body: SafeArea(child: _buildBody()),
       bottomNavigationBar: _BottomNav(
         currentIndex: _currentTab,
-        onTap: (i) => setState(() => _currentTab = i),
+        onTap: (i) {
+          if (i == _currentTab) return;
+          setState(() => _currentTab = i);
+        },
       ),
     );
   }
@@ -1823,13 +1919,14 @@ class _ScheduleTab extends StatefulWidget {
 }
 
 class _ScheduleTabState extends State<_ScheduleTab> {
-  late String _selectedDoctor;
+  String? _selectedDoctor;
   late DateTime _selectedDate;
 
   @override
   void initState() {
     super.initState();
-    _selectedDoctor = widget.doctorNames.first;
+    _selectedDoctor =
+        widget.doctorNames.isEmpty ? null : widget.doctorNames.first;
     final now = DateTime.now();
     _selectedDate = DateTime(now.year, now.month, now.day);
   }
@@ -1837,8 +1934,10 @@ class _ScheduleTabState extends State<_ScheduleTab> {
   @override
   void didUpdateWidget(covariant _ScheduleTab oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!widget.doctorNames.contains(_selectedDoctor)) {
-      _selectedDoctor = widget.doctorNames.first;
+    final doctor = _selectedDoctor;
+    if (doctor != null && !widget.doctorNames.contains(doctor)) {
+      _selectedDoctor =
+          widget.doctorNames.isEmpty ? null : widget.doctorNames.first;
     }
   }
 
@@ -1864,8 +1963,9 @@ class _ScheduleTabState extends State<_ScheduleTab> {
   }
 
   List<Patient> _selectedDayVisits(String selectedDateKey) {
+    final doctor = _selectedDoctor;
     return widget.scheduledPatients.where((patient) {
-      if (patient.assignedDoctor != _selectedDoctor) return false;
+      if (doctor != null && patient.assignedDoctor != doctor) return false;
       final visitAt = _parseVisitDateTime(patient);
       if (visitAt == null) return false;
       return _dateKey(visitAt) == selectedDateKey;
@@ -1908,8 +2008,13 @@ class _ScheduleTabState extends State<_ScheduleTab> {
   }
 
   List<TimeOfDay> get _availableDoctorSlots {
-    final doctor = widget.doctorAvailability[_selectedDoctor];
-    return _appointmentSlotsForDoctor(doctor, _selectedDate);
+    final selectedDoctor = _selectedDoctor;
+    if (selectedDoctor == null) return const [];
+
+    final doctor = widget.doctorAvailability[selectedDoctor];
+    return _appointmentSlotsForDoctor(doctor, _selectedDate)
+        .where((slot) => _isFutureSlot(_selectedDate, slot))
+        .toList();
   }
 
   String _weekdayLabel(DateTime date) {
@@ -2197,7 +2302,9 @@ class _ScheduleTabState extends State<_ScheduleTab> {
                     border: Border.all(color: AppTheme.primaryBorder),
                   ),
                   child: Text(
-                    'This doctor is unavailable on the selected day.',
+                    _selectedDoctor == null
+                        ? 'Select a doctor to view available slots.'
+                        : 'This doctor has no remaining available slots on the selected day.',
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: Responsive.fontSize(context, 13),
                       fontWeight: FontWeight.w600,
@@ -2208,7 +2315,8 @@ class _ScheduleTabState extends State<_ScheduleTab> {
                 const Gap(16),
               ],
               const Gap(24),
-              _BookingLinkCard(doctorName: _selectedDoctor),
+              if (_selectedDoctor != null)
+                _BookingLinkCard(doctorName: _selectedDoctor!),
             ],
           ),
         ),
@@ -2239,7 +2347,7 @@ class _ScheduleFilterResult {
     required this.date,
   });
 
-  final String doctorName;
+  final String? doctorName;
   final DateTime date;
 }
 
@@ -2251,7 +2359,7 @@ class _ScheduleFilterSheet extends StatefulWidget {
   });
 
   final List<String> doctorNames;
-  final String initialDoctor;
+  final String? initialDoctor;
   final DateTime initialDate;
 
   @override
@@ -2259,7 +2367,7 @@ class _ScheduleFilterSheet extends StatefulWidget {
 }
 
 class _ScheduleFilterSheetState extends State<_ScheduleFilterSheet> {
-  late String _doctorName;
+  String? _doctorName;
   late DateTime _date;
 
   @override
@@ -2314,18 +2422,33 @@ class _ScheduleFilterSheetState extends State<_ScheduleFilterSheet> {
           Wrap(
             spacing: 8,
             runSpacing: 8,
-            children: widget.doctorNames.map((doctor) {
-              final selected = doctor == _doctorName;
-              return ChoiceChip(
-                label: Text(doctor),
-                selected: selected,
-                onSelected: (_) => setState(() => _doctorName = doctor),
+            children: [
+              ChoiceChip(
+                label: const Text('All doctors'),
+                selected: _doctorName == null,
+                onSelected: (_) => setState(() => _doctorName = null),
                 selectedColor: AppTheme.primaryLight,
                 side: BorderSide(
-                  color: selected ? AppTheme.primaryBorder : AppTheme.divider,
+                  color: _doctorName == null
+                      ? AppTheme.primaryBorder
+                      : AppTheme.divider,
                 ),
-              );
-            }).toList(),
+              ),
+              ...widget.doctorNames.map((doctor) {
+                final selected = doctor == _doctorName;
+                return ChoiceChip(
+                  label: Text(doctor),
+                  selected: selected,
+                  onSelected: (value) {
+                    setState(() => _doctorName = value ? doctor : null);
+                  },
+                  selectedColor: AppTheme.primaryLight,
+                  side: BorderSide(
+                    color: selected ? AppTheme.primaryBorder : AppTheme.divider,
+                  ),
+                );
+              }),
+            ],
           ),
           const Gap(16),
           InkWell(
@@ -2404,9 +2527,7 @@ class _ScheduleSearchSheetState extends State<_ScheduleSearchSheet> {
     if (_query.trim().isEmpty) return widget.scheduledPatients;
     final query = _query.toLowerCase().trim();
     return widget.scheduledPatients.where((patient) {
-      return patient.name.toLowerCase().contains(query) ||
-          patient.patientId.toLowerCase().contains(query) ||
-          patient.assignedDoctor.toLowerCase().contains(query) ||
+      return patient.searchableText.contains(query) ||
           patient.phone.contains(query);
     }).toList();
   }
@@ -3126,7 +3247,8 @@ class _ScheduleVisitSheetState extends State<_ScheduleVisitSheet> {
     }
 
     return _appointmentSlotsForDoctor(doctor, _selectedDate).where((slot) {
-      return !occupiedSlots.contains(_slotKey(slot));
+      return _isFutureSlot(_selectedDate, slot) &&
+          !occupiedSlots.contains(_slotKey(slot));
     }).toList();
   }
 
@@ -3456,6 +3578,9 @@ class _AddPatientSheetState extends State<_AddPatientSheet> {
   final _customDiagnosisController = TextEditingController();
   final _currentMedicationsController = TextEditingController();
   final _socialHistoryController = TextEditingController();
+  final Set<String> _agreedConsentConditions = {
+    ..._defaultConsentConditions,
+  };
 
   // ── Treatment plan controllers ──
   final _customTreatmentController = TextEditingController();
@@ -3520,6 +3645,13 @@ class _AddPatientSheetState extends State<_AddPatientSheet> {
     _gender = patient.gender;
     _selectedDiagnoses.addAll(patient.diagnoses);
     _selectedTreatments.addAll(patient.treatments);
+    _agreedConsentConditions
+      ..clear()
+      ..addAll(
+        patient.consentForms.isEmpty
+            ? _defaultConsentConditions
+            : patient.consentForms,
+      );
   }
 
   @override
@@ -3591,6 +3723,16 @@ class _AddPatientSheetState extends State<_AddPatientSheet> {
     setState(() => _selectedTreatments.remove(treatment));
   }
 
+  void _toggleConsentCondition(String condition, bool agreed) {
+    setState(() {
+      if (agreed) {
+        _agreedConsentConditions.add(condition);
+      } else {
+        _agreedConsentConditions.remove(condition);
+      }
+    });
+  }
+
   void _savePatient() {
     if (!_formKey.currentState!.validate()) return;
 
@@ -3620,7 +3762,8 @@ class _AddPatientSheetState extends State<_AddPatientSheet> {
       caseMedia: existingPatient?.caseMedia ?? const [],
       prescriptions: existingPatient?.prescriptions ?? const [],
       estimateNotes: existingPatient?.estimateNotes ?? '',
-      consentForms: existingPatient?.consentForms ?? const [],
+      consentForms: List.unmodifiable(_agreedConsentConditions),
+      consentSignature: _nameController.text.trim(),
       isLinked: existingPatient?.isLinked ?? false,
       isOnline: existingPatient?.isOnline ?? false,
       avatarUrl: existingPatient?.avatarUrl,
@@ -3969,6 +4112,105 @@ class _AddPatientSheetState extends State<_AddPatientSheet> {
                     ),
                   ),
                   const Gap(20),
+                  const _SectionLabel(title: 'Consent Form'),
+                  const Gap(10),
+                  Container(
+                    decoration: BoxDecoration(
+                      color: AppTheme.surfaceTint,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: AppTheme.divider),
+                    ),
+                    child: Column(
+                      children: [
+                        ..._defaultConsentConditions.map((condition) {
+                          final agreed =
+                              _agreedConsentConditions.contains(condition);
+                          return CheckboxListTile(
+                            value: agreed,
+                            onChanged: (value) => _toggleConsentCondition(
+                              condition,
+                              value ?? false,
+                            ),
+                            dense: true,
+                            controlAffinity: ListTileControlAffinity.leading,
+                            activeColor: AppTheme.primary,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 2,
+                            ),
+                            title: Text(
+                              condition,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: Responsive.fontSize(context, 12),
+                                fontWeight: FontWeight.w600,
+                                color: AppTheme.textPrimary,
+                              ),
+                            ),
+                          );
+                        }),
+                        Divider(height: 1, color: AppTheme.divider),
+                        Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 36,
+                                height: 36,
+                                decoration: BoxDecoration(
+                                  color: AppTheme.primaryLight,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Icon(
+                                  Icons.draw_outlined,
+                                  size: 18,
+                                  color: AppTheme.primary,
+                                ),
+                              ),
+                              const Gap(12),
+                              Expanded(
+                                child: ValueListenableBuilder<TextEditingValue>(
+                                  valueListenable: _nameController,
+                                  builder: (context, value, child) {
+                                    final signature = value.text.trim();
+                                    return Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'Signature',
+                                          style: GoogleFonts.plusJakartaSans(
+                                            fontSize: Responsive.fontSize(
+                                                context, 11),
+                                            fontWeight: FontWeight.w700,
+                                            color: AppTheme.textMuted,
+                                          ),
+                                        ),
+                                        const Gap(2),
+                                        Text(
+                                          signature.isEmpty
+                                              ? 'Taken from patient name'
+                                              : signature,
+                                          style: GoogleFonts.plusJakartaSans(
+                                            fontSize: Responsive.fontSize(
+                                                context, 14),
+                                            fontWeight: FontWeight.w700,
+                                            color: signature.isEmpty
+                                                ? AppTheme.textSecondary
+                                                : AppTheme.textPrimary,
+                                          ),
+                                        ),
+                                      ],
+                                    );
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Gap(20),
                   SizedBox(
                     width: double.infinity,
                     height: 52,
@@ -4302,111 +4544,17 @@ class _PatientDetailScreenState extends State<_PatientDetailScreen> {
     if (mounted) setState(() => _patient = updated);
   }
 
-  Future<void> _addTimelineEntry() async {
-    final entry = await showModalBottomSheet<TreatmentTimelineEntry>(
+  Future<void> _openCaseMedia() async {
+    final media = await showModalBottomSheet<List<CaseMedia>>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => const _TimelineEntrySheet(),
-    );
-    if (entry == null) return;
-    await _saveCasePatient(
-      _patient.copyWith(
-        timelineEntries: List.unmodifiable([
-          entry,
-          ..._patient.timelineEntries,
-        ]),
-      ),
-    );
-  }
-
-  Future<void> _addToothRecord() async {
-    final record = await showModalBottomSheet<ToothRecord>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => const _ToothRecordSheet(),
-    );
-    if (record == null) return;
-    final records = [
-      record,
-      ..._patient.toothRecords
-          .where((item) => item.toothNumber != record.toothNumber),
-    ]..sort((a, b) => a.toothNumber.compareTo(b.toothNumber));
-    await _saveCasePatient(
-      _patient.copyWith(toothRecords: List.unmodifiable(records)),
-    );
-  }
-
-  Future<void> _addPrescription() async {
-    final item = await showModalBottomSheet<PrescriptionItem>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => const _PrescriptionSheet(),
-    );
-    if (item == null) return;
-    await _saveCasePatient(
-      _patient.copyWith(
-        prescriptions: List.unmodifiable([
-          ..._patient.prescriptions,
-          item,
-        ]),
-      ),
-    );
-  }
-
-  Future<void> _addCaseMedia() async {
-    final media = await showModalBottomSheet<CaseMedia>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => const _CaseMediaSheet(),
+      builder: (_) => _CaseMediaSheet(initialMedia: _patient.caseMedia),
     );
     if (media == null) return;
     await _saveCasePatient(
       _patient.copyWith(
-        caseMedia: List.unmodifiable([
-          ..._patient.caseMedia,
-          media,
-        ]),
-      ),
-    );
-  }
-
-  Future<void> _updateEstimate() async {
-    final notes = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => _CaseTextSheet(
-        title: 'Treatment Estimate',
-        label: 'Estimate / quotation notes',
-        initialValue: _patient.estimateNotes,
-      ),
-    );
-    if (notes == null) return;
-    await _saveCasePatient(_patient.copyWith(estimateNotes: notes));
-  }
-
-  Future<void> _addConsentForm() async {
-    final consent = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => const _CaseTextSheet(
-        title: 'Consent Form',
-        label: 'Consent name',
-        initialValue: '',
-      ),
-    );
-    if (consent == null || consent.trim().isEmpty) return;
-    await _saveCasePatient(
-      _patient.copyWith(
-        consentForms: List.unmodifiable([
-          ..._patient.consentForms,
-          consent.trim(),
-        ]),
+        caseMedia: List.unmodifiable(media),
       ),
     );
   }
@@ -4458,7 +4606,7 @@ class _PatientDetailScreenState extends State<_PatientDetailScreen> {
                 children: [
                   Container(
                     width: double.infinity,
-                    padding: const EdgeInsets.all(18),
+                    padding: EdgeInsets.all(Responsive.size(context, 16)),
                     decoration: BoxDecoration(
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(18),
@@ -4467,7 +4615,7 @@ class _PatientDetailScreenState extends State<_PatientDetailScreen> {
                     child: Row(
                       children: [
                         CircleAvatar(
-                          radius: 30,
+                          radius: Responsive.size(context, 30),
                           backgroundColor: AppTheme.primaryLight,
                           backgroundImage: _patient.avatarUrl != null
                               ? NetworkImage(_patient.avatarUrl!)
@@ -4589,12 +4737,7 @@ class _PatientDetailScreenState extends State<_PatientDetailScreen> {
                   _PaymentSummaryPanel(patient: _patient),
                   const Gap(16),
                   _PatientCaseTools(
-                    onTimeline: _addTimelineEntry,
-                    onTooth: _addToothRecord,
-                    onPrescription: _addPrescription,
-                    onMedia: _addCaseMedia,
-                    onEstimate: _updateEstimate,
-                    onConsent: _addConsentForm,
+                    onMedia: _openCaseMedia,
                   ),
                   const Gap(18),
                   const _SectionLabel(title: 'Treatment Timeline'),
@@ -4679,17 +4822,9 @@ class _PatientDetailScreenState extends State<_PatientDetailScreen> {
                   const Gap(16),
                   const _SectionLabel(title: 'Case Media'),
                   const Gap(8),
-                  _PatientDetailPanel(
-                    child: _patient.caseMedia.isEmpty
-                        ? const Text('No X-rays, photos, or files added yet.')
-                        : Column(
-                            children: _patient.caseMedia.map((media) {
-                              return _PatientDetailRow(
-                                label: media.kind,
-                                value: '${media.label}: ${media.url}',
-                              );
-                            }).toList(),
-                          ),
+                  _PatientMediaPanel(
+                    media: _patient.caseMedia,
+                    onOpenMedia: _openCaseMedia,
                   ),
                   const Gap(16),
                   const _SectionLabel(title: 'Estimate & Consent'),
@@ -4794,30 +4929,15 @@ class _PatientDetailAction extends StatelessWidget {
 
 class _PatientCaseTools extends StatelessWidget {
   const _PatientCaseTools({
-    required this.onTimeline,
-    required this.onTooth,
-    required this.onPrescription,
     required this.onMedia,
-    required this.onEstimate,
-    required this.onConsent,
   });
 
-  final VoidCallback onTimeline;
-  final VoidCallback onTooth;
-  final VoidCallback onPrescription;
   final VoidCallback onMedia;
-  final VoidCallback onEstimate;
-  final VoidCallback onConsent;
 
   @override
   Widget build(BuildContext context) {
     final tools = [
-      (Icons.timeline_rounded, 'Visit', onTimeline),
-      (Icons.grid_4x4_rounded, 'Tooth', onTooth),
-      (Icons.medication_outlined, 'Rx', onPrescription),
       (Icons.image_outlined, 'Media', onMedia),
-      (Icons.request_quote_outlined, 'Estimate', onEstimate),
-      (Icons.fact_check_outlined, 'Consent', onConsent),
     ];
 
     return Wrap(
@@ -4841,237 +4961,10 @@ class _PatientCaseTools extends StatelessWidget {
   }
 }
 
-class _TimelineEntrySheet extends StatefulWidget {
-  const _TimelineEntrySheet();
-
-  @override
-  State<_TimelineEntrySheet> createState() => _TimelineEntrySheetState();
-}
-
-class _TimelineEntrySheetState extends State<_TimelineEntrySheet> {
-  final _titleController = TextEditingController();
-  final _notesController = TextEditingController();
-  final _amountController = TextEditingController();
-  final _followUpController = TextEditingController();
-
-  @override
-  void dispose() {
-    _titleController.dispose();
-    _notesController.dispose();
-    _amountController.dispose();
-    _followUpController.dispose();
-    super.dispose();
-  }
-
-  void _save() {
-    final title = _titleController.text.trim();
-    if (title.isEmpty) return;
-    Navigator.pop(
-      context,
-      TreatmentTimelineEntry(
-        id: DateTime.now().millisecondsSinceEpoch.toString(),
-        date: DateTime.now().toIso8601String(),
-        title: title,
-        notes: _notesController.text.trim(),
-        amount: int.tryParse(_amountController.text.trim()) ?? 0,
-        followUpReason: _followUpController.text.trim(),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return _CaseFormFrame(
-      title: 'Add Visit Note',
-      children: [
-        TextField(
-          controller: _titleController,
-          decoration: const InputDecoration(
-            labelText: 'Visit / procedure',
-            prefixIcon: Icon(Icons.healing_outlined),
-          ),
-        ),
-        const Gap(12),
-        TextField(
-          controller: _amountController,
-          keyboardType: TextInputType.number,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          decoration: const InputDecoration(
-            labelText: 'Amount collected',
-            prefixIcon: Icon(Icons.payments_outlined),
-          ),
-        ),
-        const Gap(12),
-        TextField(
-          controller: _followUpController,
-          decoration: const InputDecoration(
-            labelText: 'Follow-up reason',
-            prefixIcon: Icon(Icons.event_available_outlined),
-          ),
-        ),
-        const Gap(12),
-        TextField(
-          controller: _notesController,
-          minLines: 3,
-          maxLines: 5,
-          decoration: const InputDecoration(
-            labelText: 'Clinical notes',
-            prefixIcon: Icon(Icons.notes_outlined),
-          ),
-        ),
-        const Gap(18),
-        _SheetSaveButton(label: 'Save Visit', onTap: _save),
-      ],
-    );
-  }
-}
-
-class _ToothRecordSheet extends StatefulWidget {
-  const _ToothRecordSheet();
-
-  @override
-  State<_ToothRecordSheet> createState() => _ToothRecordSheetState();
-}
-
-class _ToothRecordSheetState extends State<_ToothRecordSheet> {
-  final _toothController = TextEditingController();
-  final _treatmentController = TextEditingController();
-  String _status = 'Planned';
-
-  @override
-  void dispose() {
-    _toothController.dispose();
-    _treatmentController.dispose();
-    super.dispose();
-  }
-
-  void _save() {
-    final tooth = _toothController.text.trim();
-    if (tooth.isEmpty) return;
-    Navigator.pop(
-      context,
-      ToothRecord(
-        toothNumber: tooth,
-        status: _status,
-        treatment: _treatmentController.text.trim(),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return _CaseFormFrame(
-      title: 'Track Tooth',
-      children: [
-        TextField(
-          controller: _toothController,
-          decoration: const InputDecoration(
-            labelText: 'Tooth number',
-            hintText: 'Example: 11, 26, 48',
-            prefixIcon: Icon(Icons.numbers_rounded),
-          ),
-        ),
-        const Gap(12),
-        DropdownButtonFormField<String>(
-          initialValue: _status,
-          items: const [
-            DropdownMenuItem(value: 'Planned', child: Text('Planned')),
-            DropdownMenuItem(value: 'In progress', child: Text('In progress')),
-            DropdownMenuItem(value: 'Completed', child: Text('Completed')),
-            DropdownMenuItem(value: 'Watch', child: Text('Watch')),
-          ],
-          onChanged: (value) => setState(() => _status = value ?? _status),
-          decoration: const InputDecoration(
-            labelText: 'Status',
-            prefixIcon: Icon(Icons.fact_check_outlined),
-          ),
-        ),
-        const Gap(12),
-        TextField(
-          controller: _treatmentController,
-          decoration: const InputDecoration(
-            labelText: 'Treatment',
-            prefixIcon: Icon(Icons.healing_outlined),
-          ),
-        ),
-        const Gap(18),
-        _SheetSaveButton(label: 'Save Tooth', onTap: _save),
-      ],
-    );
-  }
-}
-
-class _PrescriptionSheet extends StatefulWidget {
-  const _PrescriptionSheet();
-
-  @override
-  State<_PrescriptionSheet> createState() => _PrescriptionSheetState();
-}
-
-class _PrescriptionSheetState extends State<_PrescriptionSheet> {
-  final _medicineController = TextEditingController();
-  final _doseController = TextEditingController();
-  final _instructionsController = TextEditingController();
-
-  @override
-  void dispose() {
-    _medicineController.dispose();
-    _doseController.dispose();
-    _instructionsController.dispose();
-    super.dispose();
-  }
-
-  void _save() {
-    final medicine = _medicineController.text.trim();
-    if (medicine.isEmpty) return;
-    Navigator.pop(
-      context,
-      PrescriptionItem(
-        medicine: medicine,
-        dose: _doseController.text.trim(),
-        instructions: _instructionsController.text.trim(),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return _CaseFormFrame(
-      title: 'Add Prescription',
-      children: [
-        TextField(
-          controller: _medicineController,
-          decoration: const InputDecoration(
-            labelText: 'Medicine',
-            prefixIcon: Icon(Icons.medication_outlined),
-          ),
-        ),
-        const Gap(12),
-        TextField(
-          controller: _doseController,
-          decoration: const InputDecoration(
-            labelText: 'Dose',
-            hintText: 'Example: 1-0-1 for 3 days',
-            prefixIcon: Icon(Icons.schedule_outlined),
-          ),
-        ),
-        const Gap(12),
-        TextField(
-          controller: _instructionsController,
-          decoration: const InputDecoration(
-            labelText: 'Instructions',
-            prefixIcon: Icon(Icons.notes_outlined),
-          ),
-        ),
-        const Gap(18),
-        _SheetSaveButton(label: 'Save Prescription', onTap: _save),
-      ],
-    );
-  }
-}
-
 class _CaseMediaSheet extends StatefulWidget {
-  const _CaseMediaSheet();
+  const _CaseMediaSheet({required this.initialMedia});
+
+  final List<CaseMedia> initialMedia;
 
   @override
   State<_CaseMediaSheet> createState() => _CaseMediaSheetState();
@@ -5094,13 +4987,16 @@ class _CaseMediaSheetState extends State<_CaseMediaSheet> {
     if (url.isEmpty) return;
     Navigator.pop(
       context,
-      CaseMedia(
-        label: _labelController.text.trim().isEmpty
-            ? _kind
-            : _labelController.text.trim(),
-        url: url,
-        kind: _kind,
-      ),
+      [
+        ...widget.initialMedia,
+        CaseMedia(
+          label: _labelController.text.trim().isEmpty
+              ? _kind
+              : _labelController.text.trim(),
+          url: url,
+          kind: _kind,
+        ),
+      ],
     );
   }
 
@@ -5140,55 +5036,6 @@ class _CaseMediaSheetState extends State<_CaseMediaSheet> {
         ),
         const Gap(18),
         _SheetSaveButton(label: 'Save Media', onTap: _save),
-      ],
-    );
-  }
-}
-
-class _CaseTextSheet extends StatefulWidget {
-  const _CaseTextSheet({
-    required this.title,
-    required this.label,
-    required this.initialValue,
-  });
-
-  final String title;
-  final String label;
-  final String initialValue;
-
-  @override
-  State<_CaseTextSheet> createState() => _CaseTextSheetState();
-}
-
-class _CaseTextSheetState extends State<_CaseTextSheet> {
-  late final TextEditingController _controller =
-      TextEditingController(text: widget.initialValue);
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return _CaseFormFrame(
-      title: widget.title,
-      children: [
-        TextField(
-          controller: _controller,
-          minLines: widget.title == 'Treatment Estimate' ? 4 : 1,
-          maxLines: 6,
-          decoration: InputDecoration(
-            labelText: widget.label,
-            prefixIcon: const Icon(Icons.notes_outlined),
-          ),
-        ),
-        const Gap(18),
-        _SheetSaveButton(
-          label: 'Save',
-          onTap: () => Navigator.pop(context, _controller.text.trim()),
-        ),
       ],
     );
   }
@@ -5310,6 +5157,67 @@ class _PatientDetailRow extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _PatientMediaPanel extends StatelessWidget {
+  const _PatientMediaPanel({
+    required this.media,
+    required this.onOpenMedia,
+  });
+
+  final List<CaseMedia> media;
+  final VoidCallback onOpenMedia;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppTheme.divider),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (media.isEmpty)
+            Text(
+              'No case media added.',
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: Responsive.fontSize(context, 13),
+                color: AppTheme.textMuted,
+              ),
+            )
+          else
+            for (final m in media)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  '${m.label} (${m.kind}): ${m.url}',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: Responsive.fontSize(context, 13),
+                    color: AppTheme.textPrimary,
+                  ),
+                ),
+              ),
+          const Gap(12),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              onPressed: onOpenMedia,
+              icon: const Icon(Icons.add),
+              label: const Text('Add Media'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.primary,
+                foregroundColor: Colors.white,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -5725,10 +5633,12 @@ class _MeTab extends StatelessWidget {
   const _MeTab({
     required this.onLogout,
     required this.onOpenStaff,
+    required this.onBackupData,
   });
 
   final VoidCallback onLogout;
   final VoidCallback onOpenStaff;
+  final Future<void> Function() onBackupData;
 
   Future<void> _openChangePasswordSheet(BuildContext context) async {
     final changed = await showModalBottomSheet<bool>(
@@ -5864,23 +5774,6 @@ class _MeTab extends StatelessWidget {
                     color: AppTheme.textSecondary,
                   ),
                 ),
-                const Gap(12),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: AppTheme.primary,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(
-                    'ALAF DENTAL CARE Staff',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
               ],
             ),
           ).animate().fadeIn(duration: 400.ms).slideY(begin: 0.1, end: 0),
@@ -5923,6 +5816,11 @@ class _MeTab extends StatelessWidget {
                 icon: Icons.info_outline_rounded,
                 label: 'About ALAF DENTAL CARE',
                 onTap: () => _openAboutSheet(context),
+              ),
+              _MenuItem(
+                icon: Icons.download_for_offline_outlined,
+                label: 'Backup App Data',
+                onTap: () => unawaited(onBackupData()),
               ),
             ],
           ).animate(delay: 160.ms).fadeIn(duration: 400.ms),
@@ -6526,6 +6424,14 @@ class _StaffScreen extends StatefulWidget {
 }
 
 class _StaffScreenState extends State<_StaffScreen> {
+  late final List<StaffMember> _staff;
+
+  @override
+  void initState() {
+    super.initState();
+    _staff = List<StaffMember>.of(widget.staff);
+  }
+
   Future<void> _openStaffSheet([StaffMember? member]) async {
     final result = await showModalBottomSheet<_StaffSheetResult>(
       context: context,
@@ -6539,14 +6445,24 @@ class _StaffScreenState extends State<_StaffScreen> {
     if (result.delete) {
       final deletedMember = result.member;
       if (deletedMember == null) return;
+      setState(() {
+        _staff.removeWhere((item) => item.id == deletedMember.id);
+      });
       await widget.onDeleteStaff(deletedMember);
     } else {
       final savedMember = result.member;
       if (savedMember == null) return;
+      setState(() {
+        final index = _staff.indexWhere((item) => item.id == savedMember.id);
+        if (index == -1) {
+          _staff.add(savedMember);
+        } else {
+          _staff[index] = savedMember;
+        }
+        _staff.sort((a, b) => a.name.compareTo(b.name));
+      });
       await widget.onSaveStaff(savedMember);
     }
-
-    if (mounted) setState(() {});
   }
 
   @override
@@ -6607,7 +6523,7 @@ class _StaffScreenState extends State<_StaffScreen> {
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
-                  'TEAM MEMBERS (${widget.staff.length})',
+                  'TEAM MEMBERS (${_staff.length})',
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: Responsive.fontSize(context, 11),
                     fontWeight: FontWeight.w700,
@@ -6619,7 +6535,7 @@ class _StaffScreenState extends State<_StaffScreen> {
             ),
             const Gap(12),
             Expanded(
-              child: widget.staff.isEmpty
+              child: _staff.isEmpty
                   ? Center(
                       child: Text(
                         'No staff members yet. Tap + to add one.',
@@ -6631,10 +6547,10 @@ class _StaffScreenState extends State<_StaffScreen> {
                     )
                   : ListView.separated(
                       padding: EdgeInsets.symmetric(horizontal: hPad),
-                      itemCount: widget.staff.length,
+                      itemCount: _staff.length,
                       separatorBuilder: (_, __) => const Gap(12),
                       itemBuilder: (context, index) {
-                        final member = widget.staff[index];
+                        final member = _staff[index];
                         return _StaffCard(
                           member: member,
                           onTap: () => _openStaffSheet(member),
@@ -7678,6 +7594,55 @@ class _PatientCard extends StatelessWidget {
                   Divider(color: AppTheme.divider, height: 1),
                   const Gap(12),
                 ],
+                Row(
+                  children: [
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: AppTheme.successLight,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Icon(
+                        Icons.fact_check_outlined,
+                        size: 16,
+                        color: AppTheme.success,
+                      ),
+                    ),
+                    const Gap(10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'CONSENT FORM',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: Responsive.fontSize(context, 10),
+                              fontWeight: FontWeight.w600,
+                              color: AppTheme.textMuted,
+                              letterSpacing: 0.6,
+                            ),
+                          ),
+                          const Gap(1),
+                          Text(
+                            '${patient.consentForms.length}/${_defaultConsentConditions.length} agreed'
+                            '${patient.consentSignature.trim().isEmpty ? '' : ' • Signed: ${patient.consentSignature}'}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: Responsive.fontSize(context, 13),
+                              fontWeight: FontWeight.w600,
+                              color: AppTheme.textPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const Gap(12),
+                Divider(color: AppTheme.divider, height: 1),
+                const Gap(12),
                 if (patient.finalizedTreatmentAmount > 0 ||
                     patient.billingRecords.isNotEmpty) ...[
                   Row(

@@ -1,11 +1,11 @@
 {
-    "name": "medflow",
-    "short_name": "medflow",
+    "name": "ALAF Dental Care",
+    "short_name": "ALAF Dental",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#F3F8F9",
+    "theme_color": "#087E8B",
+    "description": "Role-based dental clinic management app.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

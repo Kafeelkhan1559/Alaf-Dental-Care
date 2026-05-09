@@ -1,12 +1,16 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_animate/flutter_animate.dart';
+import 'package:gap/gap.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 import 'models/user_role.dart';
 import 'screens/login_screen.dart';
 import 'screens/patients_screen.dart';
 import 'theme/app_theme.dart';
 import 'firebase_options.dart';
+import 'widgets/dental_logo.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -25,20 +29,26 @@ Future<void> main() async {
     ),
   );
 
-  // Initialize Firebase with error handling
+  runApp(AlafDentalCareApp(initialization: _initializeServices()));
+}
+
+Future<void> _initializeServices() async {
   try {
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
     );
   } catch (e) {
-    debugPrint('❌ Firebase initialization failed: $e');
+    debugPrint('Firebase initialization failed: $e');
   }
-
-  runApp(const AlafDentalCareApp());
 }
 
 class AlafDentalCareApp extends StatelessWidget {
-  const AlafDentalCareApp({super.key});
+  const AlafDentalCareApp({
+    super.key,
+    required this.initialization,
+  });
+
+  final Future<void> initialization;
 
   @override
   Widget build(BuildContext context) {
@@ -46,7 +56,7 @@ class AlafDentalCareApp extends StatelessWidget {
       title: 'Alaf Dental Care',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.theme,
-      initialRoute: '/',
+      home: StartupSplash(initialization: initialization),
       onGenerateRoute: (settings) {
         switch (settings.name) {
           case '/':
@@ -72,6 +82,103 @@ class AlafDentalCareApp extends StatelessWidget {
                 builder: (_) => LoginScreen(role: UserRole.doctor));
         }
       },
+    );
+  }
+}
+
+class StartupSplash extends StatelessWidget {
+  const StartupSplash({
+    super.key,
+    required this.initialization,
+  });
+
+  final Future<void> initialization;
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<void>(
+      future: initialization,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.done) {
+          return LoginScreen(role: UserRole.doctor);
+        }
+
+        return const _AnimatedSplashContent();
+      },
+    );
+  }
+}
+
+class _AnimatedSplashContent extends StatelessWidget {
+  const _AnimatedSplashContent();
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppTheme.background,
+      body: Container(
+        width: double.infinity,
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            colors: [
+              Color(0xFFEFFBFB),
+              AppTheme.background,
+              Colors.white,
+            ],
+            stops: [0, 0.52, 1],
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+          ),
+        ),
+        child: SafeArea(
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const DentalLogo(
+                  size: 132,
+                  animated: true,
+                )
+                    .animate(onPlay: (controller) => controller.repeat())
+                    .scale(
+                      begin: const Offset(0.96, 0.96),
+                      end: const Offset(1.04, 1.04),
+                      duration: 900.ms,
+                      curve: Curves.easeInOut,
+                    )
+                    .then()
+                    .scale(
+                      begin: const Offset(1.04, 1.04),
+                      end: const Offset(0.96, 0.96),
+                      duration: 900.ms,
+                      curve: Curves.easeInOut,
+                    ),
+                const Gap(26),
+                Text(
+                  'ALAF DENTAL CARE',
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w900,
+                    color: AppTheme.primaryDark,
+                    letterSpacing: 0,
+                  ),
+                ).animate().fadeIn(duration: 400.ms),
+                const Gap(12),
+                SizedBox(
+                  width: 108,
+                  child: LinearProgressIndicator(
+                    minHeight: 3,
+                    borderRadius: BorderRadius.circular(999),
+                    backgroundColor: AppTheme.primaryBorder,
+                    color: AppTheme.primary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

@@ -3,7 +3,9 @@ import 'package:medflow/main.dart';
 
 void main() {
   testWidgets('starts on login screen', (tester) async {
-    await tester.pumpWidget(const AlafDentalCareApp());
+    await tester.pumpWidget(
+      AlafDentalCareApp(initialization: Future<void>.value()),
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('Doctor sign in'), findsOneWidget);
