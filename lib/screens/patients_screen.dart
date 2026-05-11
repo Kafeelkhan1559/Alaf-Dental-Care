@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -8,15 +9,27 @@ import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:gap/gap.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../theme/app_theme.dart';
 import '../utils/responsive.dart';
 import '../widgets/dental_logo.dart';
+
+const String _userProfilePhotoPathKey = 'user_profile_photo_path';
+const String _notificationPrefsKeyVisitReminders =
+    'user_notification_visitReminders';
+const String _notificationPrefsKeyStaffAlerts = 'user_notification_staffAlerts';
+const String _notificationPrefsKeyBillingAlerts =
+    'user_notification_billingAlerts';
+const MethodChannel _backupMethodChannel =
+    MethodChannel('com.alafdental/backup');
 
 // ─── Model ────────────────────────────────────────────────────────────────────
 
@@ -30,6 +43,7 @@ class Patient {
     required this.nextVisit,
     required this.phone,
     this.nextVisitAt,
+    this.nextVisitId = '',
     this.assignedDoctor = '',
     this.diagnoses = const [],
     this.treatments = const [],
@@ -48,6 +62,9 @@ class Patient {
     this.isLinked = false,
     this.isOnline = false,
     this.avatarUrl,
+    this.recurringAppointments = const [],
+    this.waitlistEntries = const [],
+    this.remindersEnabled = true,
   });
 
   final String id;
@@ -58,6 +75,7 @@ class Patient {
   final String nextVisit;
   final String phone;
   final String? nextVisitAt;
+  final String nextVisitId;
   final String assignedDoctor;
   final List<String> diagnoses;
   final List<String> treatments;
@@ -76,6 +94,9 @@ class Patient {
   final bool isLinked;
   final bool isOnline;
   final String? avatarUrl;
+  final List<RecurringAppointment> recurringAppointments;
+  final List<WaitlistEntry> waitlistEntries;
+  final bool remindersEnabled;
 
   String get searchableText => '$name $patientId $assignedDoctor'.toLowerCase();
 
@@ -87,12 +108,21 @@ class Patient {
 
   int get amountPaid {
     return billingRecords.fold<int>(
-        0, (total, record) => total + record.amount);
+        0,
+        (total, record) =>
+            total + (record.paidAt.isNotEmpty ? record.amount : 0));
   }
 
   int get amountPending {
     final pending = finalizedTreatmentAmount - amountPaid;
     return pending < 0 ? 0 : pending;
+  }
+
+  int get unpaidInvoiceAmount {
+    return billingRecords.fold<int>(
+      0,
+      (total, record) => total + (record.paidAt.isEmpty ? record.amount : 0),
+    );
   }
 
   factory Patient.fromJson(Map<String, dynamic> json) {
@@ -105,6 +135,7 @@ class Patient {
       nextVisit: json['nextVisit'] as String? ?? '',
       phone: json['phone'] as String? ?? '',
       nextVisitAt: json['nextVisitAt'] as String?,
+      nextVisitId: json['nextVisitId'] as String? ?? '',
       assignedDoctor: json['assignedDoctor'] as String? ?? '',
       diagnoses: (json['diagnoses'] as List<dynamic>? ?? [])
           .map((item) => item.toString())
@@ -150,6 +181,18 @@ class Patient {
       isLinked: json['isLinked'] as bool? ?? false,
       isOnline: json['isOnline'] as bool? ?? false,
       avatarUrl: json['avatarUrl'] as String?,
+      recurringAppointments:
+          (json['recurringAppointments'] as List<dynamic>? ?? [])
+              .whereType<Map<String, dynamic>>()
+              .map(RecurringAppointment.fromJson)
+              .where((appointment) => appointment.id.isNotEmpty)
+              .toList(),
+      waitlistEntries: (json['waitlistEntries'] as List<dynamic>? ?? [])
+          .whereType<Map<String, dynamic>>()
+          .map(WaitlistEntry.fromJson)
+          .where((entry) => entry.id.isNotEmpty)
+          .toList(),
+      remindersEnabled: json['remindersEnabled'] as bool? ?? true,
     );
   }
 
@@ -163,6 +206,7 @@ class Patient {
       'nextVisit': nextVisit,
       'phone': phone,
       'nextVisitAt': nextVisitAt,
+      'nextVisitId': nextVisitId,
       'assignedDoctor': assignedDoctor,
       'diagnoses': diagnoses,
       'treatments': treatments,
@@ -183,6 +227,12 @@ class Patient {
       'isLinked': isLinked,
       'isOnline': isOnline,
       'avatarUrl': avatarUrl,
+      'recurringAppointments': recurringAppointments
+          .map((appointment) => appointment.toJson())
+          .toList(),
+      'waitlistEntries':
+          waitlistEntries.map((entry) => entry.toJson()).toList(),
+      'remindersEnabled': remindersEnabled,
     };
   }
 
@@ -195,6 +245,7 @@ class Patient {
     String? nextVisit,
     String? phone,
     String? nextVisitAt,
+    String? nextVisitId,
     String? assignedDoctor,
     List<String>? diagnoses,
     List<String>? treatments,
@@ -213,7 +264,11 @@ class Patient {
     bool? isLinked,
     bool? isOnline,
     String? avatarUrl,
+    List<RecurringAppointment>? recurringAppointments,
+    List<WaitlistEntry>? waitlistEntries,
+    bool? remindersEnabled,
     bool clearNextVisitAt = false,
+    bool clearNextVisitId = false,
   }) {
     return Patient(
       id: id ?? this.id,
@@ -224,6 +279,7 @@ class Patient {
       nextVisit: nextVisit ?? this.nextVisit,
       phone: phone ?? this.phone,
       nextVisitAt: clearNextVisitAt ? null : nextVisitAt ?? this.nextVisitAt,
+      nextVisitId: clearNextVisitId ? '' : nextVisitId ?? this.nextVisitId,
       assignedDoctor: assignedDoctor ?? this.assignedDoctor,
       diagnoses: diagnoses ?? this.diagnoses,
       treatments: treatments ?? this.treatments,
@@ -243,6 +299,10 @@ class Patient {
       isLinked: isLinked ?? this.isLinked,
       isOnline: isOnline ?? this.isOnline,
       avatarUrl: avatarUrl ?? this.avatarUrl,
+      recurringAppointments:
+          recurringAppointments ?? this.recurringAppointments,
+      waitlistEntries: waitlistEntries ?? this.waitlistEntries,
+      remindersEnabled: remindersEnabled ?? this.remindersEnabled,
     );
   }
 }
@@ -256,6 +316,7 @@ class BillingRecord {
     required this.paidAt,
     required this.doctorName,
     required this.amount,
+    this.completedAt = '',
   });
 
   final String id;
@@ -265,6 +326,32 @@ class BillingRecord {
   final String paidAt;
   final String doctorName;
   final int amount;
+  final String completedAt;
+
+  bool get isPaid => paidAt.isNotEmpty;
+  bool get isCompleted => completedAt.isNotEmpty;
+
+  BillingRecord copyWith({
+    String? id,
+    String? patientId,
+    String? patientName,
+    String? visitAt,
+    String? paidAt,
+    String? doctorName,
+    int? amount,
+    String? completedAt,
+  }) {
+    return BillingRecord(
+      id: id ?? this.id,
+      patientId: patientId ?? this.patientId,
+      patientName: patientName ?? this.patientName,
+      visitAt: visitAt ?? this.visitAt,
+      paidAt: paidAt ?? this.paidAt,
+      doctorName: doctorName ?? this.doctorName,
+      amount: amount ?? this.amount,
+      completedAt: completedAt ?? this.completedAt,
+    );
+  }
 
   factory BillingRecord.fromJson(Map<String, dynamic> json) {
     return BillingRecord(
@@ -275,6 +362,7 @@ class BillingRecord {
       paidAt: json['paidAt'] as String? ?? '',
       doctorName: json['doctorName'] as String? ?? '',
       amount: _intFromJson(json['amount']) ?? 0,
+      completedAt: json['completedAt'] as String? ?? '',
     );
   }
 
@@ -287,6 +375,7 @@ class BillingRecord {
       'paidAt': paidAt,
       'doctorName': doctorName,
       'amount': amount,
+      'completedAt': completedAt,
     };
   }
 }
@@ -385,13 +474,6 @@ class CaseMedia {
       'kind': kind,
     };
   }
-}
-
-bool _isLocalMediaPath(String value) {
-  final lower = value.toLowerCase();
-  return value.isNotEmpty &&
-      !lower.startsWith('http://') &&
-      !lower.startsWith('https://');
 }
 
 class PrescriptionItem {
@@ -620,6 +702,356 @@ extension _ListDefaults<T> on List<T> {
   List<T> ifEmpty(List<T> fallback) => isEmpty ? List<T>.of(fallback) : this;
 }
 
+// ─── Appointment Templates ───────────────────────────────────────────────────
+
+class AppointmentTemplate {
+  const AppointmentTemplate({
+    required this.id,
+    required this.name,
+    required this.description,
+    required this.durationMinutes,
+    required this.defaultAmount,
+    required this.category,
+    required this.color,
+  });
+
+  final String id;
+  final String name;
+  final String description;
+  final int durationMinutes;
+  final int defaultAmount;
+  final String category;
+  final Color color;
+
+  static const List<AppointmentTemplate> defaults = [
+    AppointmentTemplate(
+      id: 'consultation',
+      name: 'Initial Consultation',
+      description: 'First visit assessment and treatment planning',
+      durationMinutes: 60,
+      defaultAmount: 500,
+      category: 'Consultation',
+      color: Color(0xFF2196F3),
+    ),
+    AppointmentTemplate(
+      id: 'cleaning',
+      name: 'Dental Cleaning',
+      description: 'Professional teeth cleaning and polishing',
+      durationMinutes: 45,
+      defaultAmount: 800,
+      category: 'Preventive',
+      color: Color(0xFF4CAF50),
+    ),
+    AppointmentTemplate(
+      id: 'filling',
+      name: 'Tooth Filling',
+      description: 'Composite or amalgam filling for cavities',
+      durationMinutes: 60,
+      defaultAmount: 1500,
+      category: 'Restorative',
+      color: Color(0xFFFF9800),
+    ),
+    AppointmentTemplate(
+      id: 'extraction',
+      name: 'Tooth Extraction',
+      description: 'Simple or surgical tooth removal',
+      durationMinutes: 45,
+      defaultAmount: 1200,
+      category: 'Surgical',
+      color: Color(0xFFF44336),
+    ),
+    AppointmentTemplate(
+      id: 'root-canal',
+      name: 'Root Canal Treatment',
+      description: 'Endodontic treatment for infected tooth',
+      durationMinutes: 90,
+      defaultAmount: 3000,
+      category: 'Endodontic',
+      color: Color(0xFF9C27B0),
+    ),
+    AppointmentTemplate(
+      id: 'crown',
+      name: 'Dental Crown',
+      description: 'Crown preparation and placement',
+      durationMinutes: 120,
+      defaultAmount: 2500,
+      category: 'Restorative',
+      color: Color(0xFF795548),
+    ),
+    AppointmentTemplate(
+      id: 'whitening',
+      name: 'Teeth Whitening',
+      description: 'Professional teeth whitening treatment',
+      durationMinutes: 60,
+      defaultAmount: 2000,
+      category: 'Cosmetic',
+      color: Color(0xFFFFC107),
+    ),
+    AppointmentTemplate(
+      id: 'ortho-consult',
+      name: 'Orthodontic Consultation',
+      description: 'Braces or aligner consultation',
+      durationMinutes: 45,
+      defaultAmount: 300,
+      category: 'Orthodontic',
+      color: Color(0xFF00BCD4),
+    ),
+  ];
+}
+
+// ─── Recurring Appointments ──────────────────────────────────────────────────
+
+class RecurringAppointment {
+  const RecurringAppointment({
+    required this.id,
+    required this.patientId,
+    required this.patientName,
+    required this.doctorName,
+    required this.templateId,
+    required this.startDate,
+    required this.frequency,
+    required this.interval,
+    required this.endDate,
+    required this.amount,
+    required this.notes,
+    this.generatedVisits = const [],
+  });
+
+  final String id;
+  final String patientId;
+  final String patientName;
+  final String doctorName;
+  final String templateId;
+  final DateTime startDate;
+  final RecurringFrequency frequency;
+  final int interval;
+  final DateTime? endDate;
+  final int amount;
+  final String notes;
+  final List<String> generatedVisits; // IDs of generated visits
+
+  bool get isActive => endDate == null || endDate!.isAfter(DateTime.now());
+
+  DateTime? getNextOccurrence() {
+    if (!isActive) return null;
+
+    final now = DateTime.now();
+    DateTime current = startDate;
+
+    while (current.isBefore(now) || current.isAtSameMomentAs(now)) {
+      current = _addInterval(current);
+      if (endDate != null && current.isAfter(endDate!)) return null;
+    }
+
+    return current;
+  }
+
+  DateTime _addInterval(DateTime date) {
+    switch (frequency) {
+      case RecurringFrequency.daily:
+        return date.add(Duration(days: interval));
+      case RecurringFrequency.weekly:
+        return date.add(Duration(days: interval * 7));
+      case RecurringFrequency.monthly:
+        return DateTime(date.year, date.month + interval, date.day);
+      case RecurringFrequency.yearly:
+        return DateTime(date.year + interval, date.month, date.day);
+    }
+  }
+
+  factory RecurringAppointment.fromJson(Map<String, dynamic> json) {
+    return RecurringAppointment(
+      id: json['id'] as String? ?? '',
+      patientId: json['patientId'] as String? ?? '',
+      patientName: json['patientName'] as String? ?? '',
+      doctorName: json['doctorName'] as String? ?? '',
+      templateId: json['templateId'] as String? ?? '',
+      startDate: DateTime.parse(json['startDate'] as String? ?? ''),
+      frequency: RecurringFrequency.values[json['frequency'] as int? ?? 0],
+      interval: json['interval'] as int? ?? 1,
+      endDate: json['endDate'] != null ? DateTime.parse(json['endDate']) : null,
+      amount: json['amount'] as int? ?? 0,
+      notes: json['notes'] as String? ?? '',
+      generatedVisits: (json['generatedVisits'] as List<dynamic>? ?? [])
+          .map((e) => e.toString())
+          .toList(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'patientId': patientId,
+      'patientName': patientName,
+      'doctorName': doctorName,
+      'templateId': templateId,
+      'startDate': startDate.toIso8601String(),
+      'frequency': frequency.index,
+      'interval': interval,
+      'endDate': endDate?.toIso8601String(),
+      'amount': amount,
+      'notes': notes,
+      'generatedVisits': generatedVisits,
+    };
+  }
+}
+
+enum RecurringFrequency {
+  daily('Daily'),
+  weekly('Weekly'),
+  monthly('Monthly'),
+  yearly('Yearly');
+
+  const RecurringFrequency(this.displayName);
+  final String displayName;
+}
+
+// ─── Waitlist Management ─────────────────────────────────────────────────────
+
+class WaitlistEntry {
+  const WaitlistEntry({
+    required this.id,
+    required this.patientId,
+    required this.patientName,
+    required this.doctorName,
+    required this.preferredDate,
+    required this.preferredSlot,
+    required this.templateId,
+    required this.notes,
+    required this.addedAt,
+    this.notifiedAt,
+  });
+
+  final String id;
+  final String patientId;
+  final String patientName;
+  final String doctorName;
+  final DateTime preferredDate;
+  final TimeOfDay preferredSlot;
+  final String templateId;
+  final String notes;
+  final DateTime addedAt;
+  final DateTime? notifiedAt;
+
+  bool get isNotified => notifiedAt != null;
+
+  factory WaitlistEntry.fromJson(Map<String, dynamic> json) {
+    return WaitlistEntry(
+      id: json['id'] as String? ?? '',
+      patientId: json['patientId'] as String? ?? '',
+      patientName: json['patientName'] as String? ?? '',
+      doctorName: json['doctorName'] as String? ?? '',
+      preferredDate: DateTime.parse(json['preferredDate'] as String? ?? ''),
+      preferredSlot: TimeOfDay(
+        hour: json['preferredSlotHour'] as int? ?? 9,
+        minute: json['preferredSlotMinute'] as int? ?? 0,
+      ),
+      templateId: json['templateId'] as String? ?? '',
+      notes: json['notes'] as String? ?? '',
+      addedAt: DateTime.parse(json['addedAt'] as String? ?? ''),
+      notifiedAt: json['notifiedAt'] != null
+          ? DateTime.parse(json['notifiedAt'])
+          : null,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'patientId': patientId,
+      'patientName': patientName,
+      'doctorName': doctorName,
+      'preferredDate': preferredDate.toIso8601String(),
+      'preferredSlotHour': preferredSlot.hour,
+      'preferredSlotMinute': preferredSlot.minute,
+      'templateId': templateId,
+      'notes': notes,
+      'addedAt': addedAt.toIso8601String(),
+      'notifiedAt': notifiedAt?.toIso8601String(),
+    };
+  }
+}
+
+// ─── Reminder System ─────────────────────────────────────────────────────────
+
+class AppointmentReminder {
+  const AppointmentReminder({
+    required this.id,
+    required this.patientId,
+    required this.patientName,
+    required this.patientPhone,
+    required this.visitAt,
+    required this.doctorName,
+    required this.reminderType,
+    required this.scheduledFor,
+    this.sentAt,
+    this.status = ReminderStatus.pending,
+  });
+
+  final String id;
+  final String patientId;
+  final String patientName;
+  final String patientPhone;
+  final DateTime visitAt;
+  final String doctorName;
+  final ReminderType reminderType;
+  final DateTime scheduledFor;
+  final DateTime? sentAt;
+  final ReminderStatus status;
+
+  bool get isPending => status == ReminderStatus.pending;
+  bool get isSent => status == ReminderStatus.sent;
+  bool get isFailed => status == ReminderStatus.failed;
+
+  factory AppointmentReminder.fromJson(Map<String, dynamic> json) {
+    return AppointmentReminder(
+      id: json['id'] as String? ?? '',
+      patientId: json['patientId'] as String? ?? '',
+      patientName: json['patientName'] as String? ?? '',
+      patientPhone: json['patientPhone'] as String? ?? '',
+      visitAt: DateTime.parse(json['visitAt'] as String? ?? ''),
+      doctorName: json['doctorName'] as String? ?? '',
+      reminderType: ReminderType.values[json['reminderType'] as int? ?? 0],
+      scheduledFor: DateTime.parse(json['scheduledFor'] as String? ?? ''),
+      sentAt: json['sentAt'] != null ? DateTime.parse(json['sentAt']) : null,
+      status: ReminderStatus.values[json['status'] as int? ?? 0],
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'patientId': patientId,
+      'patientName': patientName,
+      'patientPhone': patientPhone,
+      'visitAt': visitAt.toIso8601String(),
+      'doctorName': doctorName,
+      'reminderType': reminderType.index,
+      'scheduledFor': scheduledFor.toIso8601String(),
+      'sentAt': sentAt?.toIso8601String(),
+      'status': status.index,
+    };
+  }
+}
+
+enum ReminderType {
+  dayBefore('24 hours before'),
+  hourBefore('1 hour before'),
+  morningOf('Morning of appointment');
+
+  const ReminderType(this.displayName);
+  final String displayName;
+}
+
+enum ReminderStatus {
+  pending('Pending'),
+  sent('Sent'),
+  failed('Failed');
+
+  const ReminderStatus(this.displayName);
+  final String displayName;
+}
+
 // ─── Scheduling Helpers ──────────────────────────────────────────────────────
 
 const List<int> _defaultAvailableWeekdays = [
@@ -726,6 +1158,10 @@ String _formatBillingDate(BuildContext context, String isoDate) {
   final parsed = DateTime.tryParse(isoDate);
   if (parsed == null) return isoDate;
   return _formatVisitDateTime(context, parsed);
+}
+
+String _generateVisitId(String patientId, DateTime visitAt) {
+  return '${patientId}_${visitAt.millisecondsSinceEpoch}_${DateTime.now().millisecondsSinceEpoch}';
 }
 
 Future<Uint8List> _buildPatientConsultFormPdf(
@@ -967,7 +1403,8 @@ Future<Uint8List> _buildPatientConsultFormPdf(
             pw.Expanded(
               child: pw.Text(
                 patient.name,
-                style: const pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold),
+                style:
+                    pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold),
               ),
             ),
             pw.SizedBox(width: 24),
@@ -1391,6 +1828,173 @@ class _PatientsScreenState extends State<PatientsScreen> {
     }
   }
 
+  Future<List<String>> _listLocalBackups() async {
+    try {
+      final rawBackups = await _backupMethodChannel.invokeMethod<List<dynamic>>(
+        'listBackups',
+      );
+      return rawBackups?.whereType<String>().toList() ?? [];
+    } on PlatformException {
+      return [];
+    } on MissingPluginException {
+      return [];
+    }
+  }
+
+  Future<String> _loadBackupFromLocalDevice(String fileName) async {
+    try {
+      final content = await _backupMethodChannel.invokeMethod<String>(
+        'loadBackup',
+        {'fileName': fileName},
+      );
+
+      if (content == null || content.isEmpty) {
+        throw PlatformException(
+          code: 'EMPTY_BACKUP',
+          message: 'Selected backup was empty or could not be loaded.',
+        );
+      }
+      return content;
+    } on PlatformException {
+      rethrow;
+    } on MissingPluginException {
+      throw PlatformException(
+        code: 'NO_PLATFORM_SUPPORT',
+        message: 'Local backup import is available on Android builds.',
+      );
+    }
+  }
+
+  Future<String?> _showBackupImportSheet() async {
+    final backups = await _listLocalBackups();
+    if (!mounted) return null;
+    return showModalBottomSheet<String?>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _ActionSheetFrame(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const _SheetHandle(),
+            const Gap(20),
+            Text(
+              'Import App Data',
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: Responsive.fontSize(context, 20),
+                fontWeight: FontWeight.w800,
+                color: AppTheme.textPrimary,
+              ),
+            ),
+            const Gap(8),
+            Text(
+              backups.isEmpty
+                  ? 'No local backup files were found in Downloads/Alaf Dental Care.'
+                  : 'Choose a backup file to restore your local patients and staff records.',
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: Responsive.fontSize(context, 13),
+                color: AppTheme.textSecondary,
+                height: 1.5,
+              ),
+            ),
+            const Gap(16),
+            if (backups.isEmpty)
+              SizedBox(
+                width: double.infinity,
+                child: TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Close'),
+                ),
+              )
+            else
+              ...backups.map(
+                (fileName) => Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: SizedBox(
+                    width: double.infinity,
+                    height: 52,
+                    child: ElevatedButton(
+                      onPressed: () => Navigator.pop(context, fileName),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppTheme.primary,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      child: Text(
+                        fileName,
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: Responsive.fontSize(context, 14),
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            const Gap(12),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _importAppDataFromLocalDevice() async {
+    try {
+      final fileName = await _showBackupImportSheet();
+      if (fileName == null) return;
+
+      final content = await _loadBackupFromLocalDevice(fileName);
+      final backup = jsonDecode(content) as Map<String, dynamic>;
+      final patientsData = (backup['patients'] as List<dynamic>?) ?? [];
+      final staffData = (backup['staff'] as List<dynamic>?) ?? [];
+
+      final importedPatients = patientsData
+          .whereType<Map<String, dynamic>>()
+          .map((item) => Patient.fromJson(item))
+          .where((patient) => patient.id.isNotEmpty)
+          .toList();
+
+      final importedStaff = staffData
+          .whereType<Map<String, dynamic>>()
+          .map((item) => StaffMember.fromJson(item))
+          .where((member) => member.id.isNotEmpty)
+          .toList();
+
+      setState(() {
+        _patients
+          ..clear()
+          ..addAll(importedPatients);
+        _staff
+          ..clear()
+          ..addAll(importedStaff);
+        _rebuildPatientDerivedData();
+        _rebuildStaffDerivedData();
+      });
+
+      await _savePatients();
+      await _saveStaff();
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Backup imported successfully.')),
+      );
+    } on PlatformException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.message ?? 'Could not import backup.')),
+      );
+    } on FormatException {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('Backup file was invalid or unsupported.')),
+      );
+    }
+  }
+
   Widget _buildBody() {
     switch (_currentTab) {
       case 1:
@@ -1410,17 +2014,19 @@ class _PatientsScreenState extends State<PatientsScreen> {
           onScheduleFollowUp: (patient) => _openScheduleVisitSheet(
             _ScheduleVisitRequest(patient: patient),
           ),
+          onOpenStaff: _openStaffScreen,
         );
       case 3:
         return _BillingTab(
           patients: _patients,
           onOpenPatient: _openEditPatientSheet,
+          onMarkInvoicePaid: _markInvoicePaid,
         );
       case 4:
         return _MeTab(
           onLogout: _handleLogout,
-          onOpenStaff: _openStaffScreen,
           onBackupData: _backupAppDataToLocalDevice,
+          onImportData: _importAppDataFromLocalDevice,
         );
       default:
         return _PatientsTab(
@@ -1465,12 +2071,14 @@ class _PatientsScreenState extends State<PatientsScreen> {
     _ScheduleVisitRequest request = const _ScheduleVisitRequest(),
   ]) async {
     if (request.cancel && request.patient != null) {
-      // Cancel the visit
+      // Cancel the visit and remove it from the schedule.
       final patient = request.patient!;
       final updatedPatient = patient.copyWith(
-        nextVisit: '',
-        nextVisitAt: null,
+        nextVisit: 'Not scheduled',
+        assignedDoctor: '',
         nextVisitAmount: 0,
+        clearNextVisitAt: true,
+        clearNextVisitId: true,
       );
       await _savePatientWithFallbackMessage(updatedPatient);
       setState(() {
@@ -1480,6 +2088,7 @@ class _PatientsScreenState extends State<PatientsScreen> {
           _rebuildPatientDerivedData();
         }
       });
+      if (!mounted) return null;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Visit cancelled successfully.')),
       );
@@ -1494,7 +2103,7 @@ class _PatientsScreenState extends State<PatientsScreen> {
       return null;
     }
 
-    final updatedPatient = await showModalBottomSheet<Patient>(
+    final result = await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -1507,10 +2116,47 @@ class _PatientsScreenState extends State<PatientsScreen> {
         initialDoctorName: request.doctorName,
         initialDate: request.date,
         initialSlot: request.slot,
+        onMarkVisitPaid: _markVisitPaid,
+        onCompleteVisit: _completeVisit,
       ),
     );
 
-    if (updatedPatient == null || !mounted) return null;
+    if (result == null || !mounted) return null;
+
+    if (result is _ScheduleVisitRequest) {
+      // Handle cancel
+      if (result.cancel && result.patient != null) {
+        final patient = result.patient!;
+        // Remove the billing record for the canceled visit
+        final updatedBillingRecords = patient.billingRecords
+            .where((record) => record.visitAt != patient.nextVisitAt)
+            .toList();
+        final updatedPatient = patient.copyWith(
+          nextVisit: 'Not scheduled',
+          assignedDoctor: '',
+          nextVisitAmount: 0,
+          clearNextVisitAt: true,
+          clearNextVisitId: true,
+          billingRecords: updatedBillingRecords,
+        );
+        await _savePatientWithFallbackMessage(updatedPatient);
+        if (!mounted) return null;
+        setState(() {
+          final index = _patients.indexWhere((item) => item.id == patient.id);
+          if (index != -1) {
+            _patients[index] = updatedPatient;
+            _rebuildPatientDerivedData();
+          }
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Visit cancelled successfully.')),
+        );
+        return updatedPatient;
+      }
+      return null;
+    }
+
+    final updatedPatient = result as Patient;
 
     setState(() {
       final index =
@@ -1537,10 +2183,52 @@ class _PatientsScreenState extends State<PatientsScreen> {
       return;
     }
 
-    final recordId = '${patient.id}-${visitAt.millisecondsSinceEpoch}';
-    if (patient.billingRecords.any((record) => record.id == recordId)) {
+    final recordId = patient.nextVisitId.isNotEmpty
+        ? patient.nextVisitId
+        : '${patient.id}-${visitAt.millisecondsSinceEpoch}';
+    BillingRecord? existingRecord;
+    for (final record in patient.billingRecords) {
+      if (record.id == recordId) {
+        existingRecord = record;
+        break;
+      }
+    }
+
+    if (existingRecord != null) {
+      if (existingRecord.isPaid) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('This session is already paid.')),
+        );
+        return;
+      }
+
+      final updatedRecord = existingRecord.copyWith(
+        paidAt: DateTime.now().toIso8601String(),
+      );
+      final updatedPatient = patient.copyWith(
+        billingRecords: List.unmodifiable(
+          patient.billingRecords.map((record) {
+            return record.id == recordId ? updatedRecord : record;
+          }).toList(),
+        ),
+      );
+
+      setState(() {
+        final index = _patients.indexWhere((item) => item.id == patient.id);
+        if (index != -1) {
+          _patients[index] = updatedPatient;
+          _rebuildPatientDerivedData();
+        }
+      });
+      await _savePatientWithFallbackMessage(updatedPatient);
+
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('This session is already in billing.')),
+        SnackBar(
+          content: Text(
+            'Payment recorded for ${patient.name} and invoice marked paid.',
+          ),
+        ),
       );
       return;
     }
@@ -1553,12 +2241,9 @@ class _PatientsScreenState extends State<PatientsScreen> {
       paidAt: DateTime.now().toIso8601String(),
       doctorName: patient.assignedDoctor,
       amount: amount,
+      completedAt: '',
     );
     final updatedPatient = patient.copyWith(
-      clearNextVisitAt: true,
-      nextVisit: 'Not scheduled',
-      assignedDoctor: '',
-      nextVisitAmount: 0,
       billingRecords: List.unmodifiable([
         ...patient.billingRecords,
         record,
@@ -1578,7 +2263,92 @@ class _PatientsScreenState extends State<PatientsScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          'Session completed and added to billing. Pending: ${_formatCurrency(updatedPatient.amountPending)}.',
+          'Payment recorded for scheduled visit. Invoice has been added.',
+        ),
+      ),
+    );
+  }
+
+  Future<void> _completeVisit(Patient patient) async {
+    final visitAt = _parseVisitDateTime(patient);
+    if (visitAt == null) return;
+
+    final amount = patient.nextVisitAmount;
+    final recordId = patient.nextVisitId.isNotEmpty
+        ? patient.nextVisitId
+        : _generateVisitId(patient.id, visitAt);
+    final existing =
+        patient.billingRecords.any((record) => record.id == recordId);
+
+    final updatedBillingRecords = (amount <= 0 || existing)
+        ? patient.billingRecords
+        : List<BillingRecord>.unmodifiable([
+            ...patient.billingRecords,
+            BillingRecord(
+              id: recordId,
+              patientId: patient.patientId,
+              patientName: patient.name,
+              visitAt: visitAt.toIso8601String(),
+              paidAt: '',
+              doctorName: patient.assignedDoctor,
+              amount: amount,
+              completedAt: DateTime.now().toIso8601String(),
+            ),
+          ]);
+
+    final updatedPatient = patient.copyWith(
+      clearNextVisitAt: true,
+      clearNextVisitId: true,
+      nextVisitAmount: 0,
+      billingRecords: updatedBillingRecords,
+    );
+
+    setState(() {
+      final index = _patients.indexWhere((item) => item.id == patient.id);
+      if (index != -1) {
+        _patients[index] = updatedPatient;
+        _rebuildPatientDerivedData();
+      }
+    });
+    await _savePatientWithFallbackMessage(updatedPatient);
+
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(amount > 0
+            ? 'Visit completed. Unpaid invoice created for ${_formatCurrency(amount)}.'
+            : 'Visit completed and removed from schedule.'),
+      ),
+    );
+  }
+
+  Future<void> _markInvoicePaid(Patient patient, BillingRecord record) async {
+    final updatedRecord = record.copyWith(
+      paidAt: DateTime.now().toIso8601String(),
+    );
+
+    final updatedPatient = patient.copyWith(
+      billingRecords: List.unmodifiable(
+        patient.billingRecords.map((existing) {
+          return existing.id == record.id ? updatedRecord : existing;
+        }).toList(),
+      ),
+    );
+
+    setState(() {
+      final index = _patients.indexWhere((item) => item.id == patient.id);
+      if (index != -1) {
+        _patients[index] = updatedPatient;
+        _rebuildPatientDerivedData();
+      }
+    });
+    await _savePatientWithFallbackMessage(updatedPatient);
+
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Invoice for ${patient.name} marked as paid.',
         ),
       ),
     );
@@ -1763,7 +2533,24 @@ class _PatientsScreenState extends State<PatientsScreen> {
     );
 
     if (confirmed == true && mounted) {
-      await FirebaseAuth.instance.signOut();
+      try {
+        await FirebaseAuth.instance.signOut();
+      } catch (error) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Sign out failed. Please try again.',
+              style: GoogleFonts.plusJakartaSans(
+                color: Colors.white,
+              ),
+            ),
+            backgroundColor: AppTheme.error,
+          ),
+        );
+        return;
+      }
+
       if (mounted) {
         Navigator.of(context).pushNamedAndRemoveUntil('/', (_) => false);
       }
@@ -2293,51 +3080,50 @@ class _ScheduleTabState extends State<_ScheduleTab> {
                 ],
               ),
               const Gap(16),
-              GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: availableDoctorSlots.length,
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  mainAxisSpacing: 12,
-                  crossAxisSpacing: 12,
-                  childAspectRatio: 0.74,
-                ),
-                itemBuilder: (context, index) {
-                  final slot = availableDoctorSlots[index];
-                  final patient = _patientForSlot(slot, patientsBySlot);
-                  return _ScheduleSlotCard(
-                    slot: slot,
-                    patient: patient,
-                    blocked: false,
-                    onMarkPaid: patient == null
-                        ? null
-                        : () => widget.onMarkVisitPaid(patient),
-                    // ── CHANGED: tapping a booked slot opens Schedule Visit ──
-                    onSlotTap: () => widget.onScheduleVisit(
-                      _ScheduleVisitRequest(
-                        patient: patient,
-                        doctorName: _selectedDoctor,
-                        date: _selectedDate,
-                        slot: slot,
+              if (_selectedDoctor != null)
+                GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: availableDoctorSlots.length,
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    mainAxisSpacing: 8,
+                    crossAxisSpacing: 8,
+                    childAspectRatio: 0.65,
+                  ),
+                  itemBuilder: (context, index) {
+                    final slot = availableDoctorSlots[index];
+                    final patient = _patientForSlot(slot, patientsBySlot);
+                    return _ScheduleSlotCard(
+                      slot: slot,
+                      patient: patient,
+                      blocked: false,
+                      onMarkPaid: null,
+                      // ── Tapping a booked slot opens Edit Visit ──
+                      onSlotTap: () => widget.onScheduleVisit(
+                        _ScheduleVisitRequest(
+                          patient: patient,
+                          doctorName: _selectedDoctor,
+                          date: _selectedDate,
+                          slot: slot,
+                        ),
                       ),
-                    ),
-                    onBook: patient != null
-                        ? null
-                        : () => widget.onScheduleVisit(
-                              _ScheduleVisitRequest(
-                                doctorName: _selectedDoctor,
-                                date: _selectedDate,
-                                slot: slot,
+                      onBook: patient != null
+                          ? null
+                          : () => widget.onScheduleVisit(
+                                _ScheduleVisitRequest(
+                                  doctorName: _selectedDoctor,
+                                  date: _selectedDate,
+                                  slot: slot,
+                                ),
                               ),
-                            ),
-                    onScheduleVisit: widget.onScheduleVisit,
-                    selectedDoctor: _selectedDoctor!,
-                    selectedDate: _selectedDate,
-                  );
-                },
-              ),
-              if (availableDoctorSlots.isEmpty) ...[
+                      onScheduleVisit: widget.onScheduleVisit,
+                      selectedDoctor: _selectedDoctor!,
+                      selectedDate: _selectedDate,
+                    );
+                  },
+                )
+              else if (availableDoctorSlots.isEmpty)
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.all(16),
@@ -2347,9 +3133,7 @@ class _ScheduleTabState extends State<_ScheduleTab> {
                     border: Border.all(color: AppTheme.primaryBorder),
                   ),
                   child: Text(
-                    _selectedDoctor == null
-                        ? 'Select a doctor to view available slots.'
-                        : 'This doctor has no remaining available slots on the selected day.',
+                    'Select a doctor to view available slots.',
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: Responsive.fontSize(context, 13),
                       fontWeight: FontWeight.w600,
@@ -2357,7 +3141,25 @@ class _ScheduleTabState extends State<_ScheduleTab> {
                     ),
                   ),
                 ),
+              if (_selectedDoctor != null && availableDoctorSlots.isEmpty) ...[
                 const Gap(16),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: AppTheme.primaryLight,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: AppTheme.primaryBorder),
+                  ),
+                  child: Text(
+                    'This doctor has no remaining available slots on the selected day.',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: Responsive.fontSize(context, 13),
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.primary,
+                    ),
+                  ),
+                ),
               ],
               const Gap(24),
               if (_selectedDoctor != null)
@@ -2814,15 +3616,20 @@ class _ScheduleSlotCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isBooked = patient != null;
     final visitAt = patient == null ? null : _parseVisitDateTime(patient!);
-    final isPaid = patient?.billingRecords.any(
-          (record) => record.visitAt == visitAt?.toIso8601String(),
-        ) ??
+    final isPaid = patient?.billingRecords.any((record) {
+          if (patient!.nextVisitId.isNotEmpty) {
+            return record.id == patient!.nextVisitId && record.isPaid;
+          }
+          return visitAt != null &&
+              record.isPaid &&
+              record.visitAt == visitAt.toIso8601String();
+        }) ??
         false;
 
     return GestureDetector(
       onTap: isBooked ? onSlotTap : null,
       child: Container(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
           color: blocked ? const Color(0xFFF6F7FB) : Colors.white,
           borderRadius: BorderRadius.circular(12),
@@ -2843,12 +3650,12 @@ class _ScheduleSlotCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Icon(Icons.access_time_rounded,
-                      size: 16, color: AppTheme.textMuted),
+                      size: 14, color: AppTheme.textMuted),
                   const Spacer(),
                   Text(
                     'Maintenance / Blocked',
                     style: GoogleFonts.plusJakartaSans(
-                      fontSize: 12,
+                      fontSize: 10,
                       fontStyle: FontStyle.italic,
                       color: AppTheme.textMuted,
                     ),
@@ -2862,13 +3669,13 @@ class _ScheduleSlotCard extends StatelessWidget {
                   Row(
                     children: [
                       Icon(Icons.access_time_rounded,
-                          size: 15, color: AppTheme.textSecondary),
-                      const Gap(6),
+                          size: 14, color: AppTheme.textSecondary),
+                      const Gap(4),
                       Expanded(
                         child: Text(
                           slot.format(context),
                           style: GoogleFonts.plusJakartaSans(
-                            fontSize: 15,
+                            fontSize: 14,
                             fontWeight: FontWeight.w800,
                             color: AppTheme.textPrimary,
                           ),
@@ -2877,16 +3684,16 @@ class _ScheduleSlotCard extends StatelessWidget {
                       if (!isBooked)
                         Container(
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 4),
+                              horizontal: 6, vertical: 2),
                           decoration: BoxDecoration(
                             color: AppTheme.primaryLight,
-                            borderRadius: BorderRadius.circular(14),
+                            borderRadius: BorderRadius.circular(12),
                             border: Border.all(color: AppTheme.primaryBorder),
                           ),
                           child: Text(
                             'Available',
                             style: GoogleFonts.plusJakartaSans(
-                              fontSize: 10,
+                              fontSize: 9,
                               fontWeight: FontWeight.w700,
                               color: AppTheme.primary,
                             ),
@@ -2894,22 +3701,32 @@ class _ScheduleSlotCard extends StatelessWidget {
                         ),
                       if (isBooked)
                         Icon(Icons.chevron_right_rounded,
-                            size: 18, color: AppTheme.primary),
+                            size: 16, color: AppTheme.primary),
                     ],
                   ),
-                  const Gap(16),
+                  const Gap(8),
                   if (isBooked) ...[
                     Text(
                       patient!.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.plusJakartaSans(
-                        fontSize: 14,
+                        fontSize: 13,
                         fontWeight: FontWeight.w800,
                         color: AppTheme.textPrimary,
                       ),
                     ),
-                    const Gap(6),
+                    const Gap(2),
+                    Text(
+                      patient!.assignedDoctor,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 11,
+                        color: AppTheme.textSecondary,
+                      ),
+                    ),
+                    const Gap(4),
                     Text(
                       patient!.treatments.isEmpty
                           ? 'Treatment not added'
@@ -2917,91 +3734,47 @@ class _ScheduleSlotCard extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.plusJakartaSans(
-                        fontSize: 12,
+                        fontSize: 11,
                         color: AppTheme.textSecondary,
                       ),
                     ),
-                    const Gap(6),
+                    const Gap(4),
                     Text(
                       'Session ${_formatCurrency(patient!.nextVisitAmount)}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.plusJakartaSans(
-                        fontSize: 12,
+                        fontSize: 11,
                         fontWeight: FontWeight.w700,
                         color: AppTheme.primary,
                       ),
                     ),
-                    const Spacer(),
-                    Divider(color: AppTheme.divider, height: 1),
-                    const Gap(10),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () {
-                              // Cancel booking
-                              onScheduleVisit(
-                                _ScheduleVisitRequest(
-                                  patient: patient,
-                                  doctorName: selectedDoctor,
-                                  date: selectedDate,
-                                  slot: slot,
-                                  cancel: true,
-                                ),
-                              );
-                            },
-                            style: OutlinedButton.styleFrom(
-                              side: BorderSide(color: AppTheme.error),
-                              foregroundColor: AppTheme.error,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                            ),
-                            child: Text(
-                              'Cancel',
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
+                    const Gap(6),
+                    if (isPaid)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppTheme.success.withAlpha(30),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: AppTheme.success),
+                        ),
+                        child: Text(
+                          'Billed ✓',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            color: AppTheme.success,
                           ),
                         ),
-                        const Gap(8),
-                        Expanded(
-                          child: ElevatedButton(
-                            onPressed: isPaid
-                                ? null
-                                : () {
-                                    // stop propagation to GestureDetector
-                                    onMarkPaid?.call();
-                                  },
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppTheme.primary,
-                              foregroundColor: Colors.white,
-                              disabledBackgroundColor:
-                                  AppTheme.primary.withValues(alpha: 0.4),
-                              elevation: 0,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                            ),
-                            child: Text(
-                              isPaid ? 'Billed ✓' : 'Mark Paid',
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
                   ] else ...[
                     const Spacer(),
                     SizedBox(
                       width: double.infinity,
-                      height: 40,
+                      height: 32,
                       child: ElevatedButton(
                         onPressed: onBook,
                         style: ElevatedButton.styleFrom(
@@ -3009,13 +3782,13 @@ class _ScheduleSlotCard extends StatelessWidget {
                           foregroundColor: Colors.white,
                           elevation: 0,
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: BorderRadius.circular(8),
                           ),
                         ),
                         child: Text(
                           'Book Slot',
                           style: GoogleFonts.plusJakartaSans(
-                            fontSize: 12,
+                            fontSize: 11,
                             fontWeight: FontWeight.w800,
                           ),
                         ),
@@ -3168,6 +3941,216 @@ class _ActionSheetFrame extends StatelessWidget {
   }
 }
 
+class SearchableDropdown<T> extends StatefulWidget {
+  const SearchableDropdown({
+    super.key,
+    this.value,
+    required this.items,
+    required this.onChanged,
+    this.hintText,
+    this.searchHintText,
+    this.decoration,
+    this.prefixIcon,
+  });
+
+  final T? value;
+  final List<DropdownMenuItem<T>> items;
+  final ValueChanged<T?> onChanged;
+  final String? hintText;
+  final String? searchHintText;
+  final InputDecoration? decoration;
+  final Widget? prefixIcon;
+
+  @override
+  State<SearchableDropdown<T>> createState() => _SearchableDropdownState<T>();
+}
+
+class _SearchableDropdownState<T> extends State<SearchableDropdown<T>> {
+  final LayerLink _layerLink = LayerLink();
+  final TextEditingController _controller = TextEditingController();
+  final FocusNode _focusNode = FocusNode();
+  OverlayEntry? _overlayEntry;
+  List<DropdownMenuItem<T>> _filteredItems = [];
+  bool _isDropdownOpen = false;
+
+  String _itemLabel(DropdownMenuItem<T> item) {
+    final child = item.child;
+    if (child is Text) {
+      return child.data ?? item.value?.toString() ?? '';
+    }
+    return item.value?.toString() ?? '';
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.text = widget.value != null
+        ? _itemLabel(widget.items.firstWhere(
+            (item) => item.value == widget.value,
+            orElse: () => const DropdownMenuItem(child: SizedBox.shrink()),
+          ))
+        : '';
+    _focusNode.addListener(_onFocusChange);
+    _controller.addListener(_onTextChange);
+  }
+
+  @override
+  void didUpdateWidget(SearchableDropdown<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.value != widget.value) {
+      _controller.text = widget.value != null
+          ? _itemLabel(widget.items.firstWhere(
+              (item) => item.value == widget.value,
+              orElse: () => const DropdownMenuItem(child: SizedBox.shrink()),
+            ))
+          : '';
+    }
+  }
+
+  @override
+  void dispose() {
+    _focusNode.removeListener(_onFocusChange);
+    _controller.removeListener(_onTextChange);
+    _focusNode.dispose();
+    _controller.dispose();
+    _removeOverlay();
+    super.dispose();
+  }
+
+  void _onFocusChange() {
+    if (_focusNode.hasFocus) {
+      _showDropdown();
+    } else {
+      _hideDropdown();
+    }
+  }
+
+  void _onTextChange() {
+    _filterItems();
+    if (_isDropdownOpen) {
+      _updateOverlay();
+    }
+  }
+
+  void _filterItems() {
+    final query = _controller.text.trim().toLowerCase();
+    setState(() {
+      _filteredItems = query.isEmpty
+          ? widget.items
+          : widget.items.where((item) {
+              return _itemLabel(item).toLowerCase().contains(query);
+            }).toList();
+    });
+  }
+
+  void _showDropdown() {
+    if (_isDropdownOpen) return;
+    _filterItems();
+    _overlayEntry = _createOverlayEntry();
+    Overlay.of(context).insert(_overlayEntry!);
+    setState(() => _isDropdownOpen = true);
+  }
+
+  void _hideDropdown() {
+    if (!_isDropdownOpen) return;
+    _removeOverlay();
+    setState(() => _isDropdownOpen = false);
+  }
+
+  void _removeOverlay() {
+    _overlayEntry?.remove();
+    _overlayEntry = null;
+  }
+
+  void _updateOverlay() {
+    _overlayEntry?.markNeedsBuild();
+  }
+
+  OverlayEntry _createOverlayEntry() {
+    final renderBox = context.findRenderObject() as RenderBox;
+    final size = renderBox.size;
+    final offset = renderBox.localToGlobal(Offset.zero);
+
+    return OverlayEntry(
+      builder: (context) => Positioned(
+        left: offset.dx,
+        top: offset.dy + size.height,
+        width: size.width,
+        child: CompositedTransformFollower(
+          link: _layerLink,
+          showWhenUnlinked: false,
+          offset: Offset(0, size.height),
+          child: Material(
+            elevation: 4,
+            borderRadius: BorderRadius.circular(8),
+            child: Container(
+              constraints: const BoxConstraints(maxHeight: 200),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: AppTheme.divider),
+              ),
+              child: ListView.separated(
+                shrinkWrap: true,
+                itemCount: _filteredItems.length,
+                separatorBuilder: (_, __) => const Divider(height: 1),
+                itemBuilder: (context, index) {
+                  final item = _filteredItems[index];
+                  final selected = item.value == widget.value;
+                  return ListTile(
+                    title: item.child,
+                    trailing: selected
+                        ? const Icon(Icons.check, color: AppTheme.primary)
+                        : null,
+                    onTap: () {
+                      _controller.text = _itemLabel(item);
+                      widget.onChanged(item.value);
+                      _focusNode.unfocus();
+                      _hideDropdown();
+                    },
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final inputDecoration = (widget.decoration ?? const InputDecoration()).copyWith(
+      labelText: widget.decoration?.labelText ?? widget.hintText,
+      prefixIcon: widget.prefixIcon ?? widget.decoration?.prefixIcon,
+      suffixIcon: IconButton(
+        icon: const Icon(Icons.arrow_drop_down_rounded),
+        onPressed: () {
+          if (_isDropdownOpen) {
+            _hideDropdown();
+          } else {
+            _focusNode.requestFocus();
+          }
+        },
+      ),
+    );
+
+    return CompositedTransformTarget(
+      link: _layerLink,
+      child: TextField(
+        controller: _controller,
+        focusNode: _focusNode,
+        decoration: inputDecoration,
+        onTap: () {
+          if (!_isDropdownOpen) {
+            _showDropdown();
+          }
+        },
+      ),
+    );
+  }
+}
+
 class _SimpleInfoSheet extends StatelessWidget {
   const _SimpleInfoSheet({
     required this.title,
@@ -3239,16 +4222,20 @@ class _ScheduleVisitSheet extends StatefulWidget {
     this.initialDoctorName,
     this.initialDate,
     this.initialSlot,
+    this.onMarkVisitPaid,
+    this.onCompleteVisit,
   });
 
   final List<Patient> patients;
   final List<Patient> scheduledPatients;
   final List<String> doctorNames;
+  final void Function(Patient patient)? onCompleteVisit;
   final Map<String, StaffMember> doctorAvailability;
   final Patient? initialPatient;
   final String? initialDoctorName;
   final DateTime? initialDate;
   final TimeOfDay? initialSlot;
+  final ValueChanged<Patient>? onMarkVisitPaid;
 
   @override
   State<_ScheduleVisitSheet> createState() => _ScheduleVisitSheetState();
@@ -3256,18 +4243,35 @@ class _ScheduleVisitSheet extends StatefulWidget {
 
 class _ScheduleVisitSheetState extends State<_ScheduleVisitSheet> {
   Patient? _selectedPatient;
-  late String _selectedDoctor;
+  String? _selectedDoctor;
   DateTime _selectedDate = DateTime.now();
   TimeOfDay? _selectedSlot;
+  String? _saveError;
   final _sessionAmountController = TextEditingController();
+  final _notesController = TextEditingController();
+  final _dateController = TextEditingController();
+  List<CaseMedia> _caseMedia = [];
 
   @override
   void initState() {
     super.initState();
-    _selectedPatient = widget.initialPatient ?? widget.patients.first;
+    // Find the matching patient from widget.patients by ID to ensure dropdown match
+    if (widget.initialPatient != null) {
+      _selectedPatient = widget.patients.firstWhere(
+        (p) => p.id == widget.initialPatient!.id,
+        orElse: () => widget.patients.isNotEmpty
+            ? widget.patients.first
+            : widget.initialPatient!,
+      );
+    } else {
+      _selectedPatient =
+          widget.patients.isNotEmpty ? widget.patients.first : null;
+    }
     _selectedDoctor = widget.doctorNames.contains(widget.initialDoctorName)
-        ? widget.initialDoctorName!
-        : widget.doctorNames.first;
+        ? widget.initialDoctorName
+        : widget.doctorNames.isNotEmpty
+            ? widget.doctorNames.first
+            : null;
 
     final initialDate = widget.initialDate;
     if (initialDate != null) {
@@ -3278,7 +4282,7 @@ class _ScheduleVisitSheetState extends State<_ScheduleVisitSheet> {
       );
     }
 
-    final patient = widget.initialPatient;
+    final patient = _selectedPatient;
     if (widget.initialDoctorName == null &&
         patient != null &&
         patient.assignedDoctor.isNotEmpty &&
@@ -3300,34 +4304,54 @@ class _ScheduleVisitSheetState extends State<_ScheduleVisitSheet> {
       _selectedSlot = null;
     }
 
+    final selectedPatientAmount = _selectedPatient?.nextVisitAmount;
     _sessionAmountController.text =
-        widget.initialPatient?.nextVisitAmount == null ||
-                widget.initialPatient!.nextVisitAmount <= 0
+        selectedPatientAmount == null || selectedPatientAmount <= 0
             ? ''
-            : widget.initialPatient!.nextVisitAmount.toString();
+            : selectedPatientAmount.toString();
+
+    _notesController.text = _selectedPatient?.estimateNotes ?? '';
+    _caseMedia = List.of(_selectedPatient?.caseMedia ?? []);
+    _dateController.text =
+        '${_selectedDate.day}/${_selectedDate.month}/${_selectedDate.year}';
   }
 
   @override
   void dispose() {
     _sessionAmountController.dispose();
+    _notesController.dispose();
+    _dateController.dispose();
     super.dispose();
   }
 
   List<TimeOfDay> get _availableSlots {
+    if (_selectedDoctor == null) return [];
     final doctor = widget.doctorAvailability[_selectedDoctor];
     final selectedDateKey = _dateKey(_selectedDate);
     final occupiedSlots = <String>{};
 
-    for (final patient in widget.scheduledPatients) {
-      if (patient.id == _selectedPatient?.id ||
-          patient.assignedDoctor != _selectedDoctor) {
+    for (final scheduledPatient in widget.scheduledPatients) {
+      if (scheduledPatient.assignedDoctor != _selectedDoctor) {
         continue;
       }
 
-      final visitAt = _parseVisitDateTime(patient);
-      if (visitAt != null && _dateKey(visitAt) == selectedDateKey) {
-        occupiedSlots.add(_slotKey(TimeOfDay.fromDateTime(visitAt)));
+      final visitAt = _parseVisitDateTime(scheduledPatient);
+      if (visitAt == null || _dateKey(visitAt) != selectedDateKey) {
+        continue;
       }
+
+      final currentVisitAt = widget.initialPatient == null
+          ? null
+          : _parseVisitDateTime(widget.initialPatient!);
+      final isEditingSameAppointment = currentVisitAt != null &&
+          scheduledPatient.id == widget.initialPatient!.id &&
+          visitAt == currentVisitAt;
+
+      if (isEditingSameAppointment) {
+        continue;
+      }
+
+      occupiedSlots.add(_slotKey(TimeOfDay.fromDateTime(visitAt)));
     }
 
     return _appointmentSlotsForDoctor(doctor, _selectedDate).where((slot) {
@@ -3362,6 +4386,8 @@ class _ScheduleVisitSheetState extends State<_ScheduleVisitSheet> {
     setState(() {
       _selectedDate =
           DateTime(selectedDate.year, selectedDate.month, selectedDate.day);
+      _dateController.text =
+          '${_selectedDate.day}/${_selectedDate.month}/${_selectedDate.year}';
       if (_selectedSlot != null && !_availableSlots.any(_sameSlotAsSelected)) {
         _selectedSlot = null;
       }
@@ -3375,8 +4401,10 @@ class _ScheduleVisitSheetState extends State<_ScheduleVisitSheet> {
 
   int _maxSessionAmountFor(Patient patient) {
     final finalized = patient.finalizedTreatmentAmount;
-    final pending = patient.amountPending;
-    return finalized < pending ? finalized : pending;
+    final totalInvoiced = patient.billingRecords
+        .fold<int>(0, (total, record) => total + record.amount);
+    final remaining = finalized - totalInvoiced;
+    return remaining > 0 ? remaining : 0;
   }
 
   String? _sessionAmountError(Patient patient, int sessionAmount) {
@@ -3386,25 +4414,26 @@ class _ScheduleVisitSheetState extends State<_ScheduleVisitSheet> {
       return 'Add finalized treatment amount before adding a session amount.';
     }
 
-    if (patient.amountPending <= 0) {
-      return 'No pending treatment amount is available for this patient.';
+    final maxAmount = _maxSessionAmountFor(patient);
+    if (maxAmount <= 0) {
+      return 'No remaining treatment amount is available for this patient.';
     }
 
-    final maxAmount = _maxSessionAmountFor(patient);
     if (sessionAmount > maxAmount) {
-      return 'Session amount cannot be greater than pending amount (${_formatCurrency(maxAmount)}).';
+      return 'Session amount cannot be greater than remaining amount (${_formatCurrency(maxAmount)}).';
     }
 
     return null;
   }
 
   void _saveVisit() {
+    setState(() => _saveError = null);
     final patient = _selectedPatient;
     final slot = _selectedSlot;
-    if (patient == null || slot == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Select a patient and available slot.')),
-      );
+    final doctor = _selectedDoctor;
+    if (patient == null || slot == null || doctor == null) {
+      setState(
+          () => _saveError = 'Select a patient, doctor, and available slot.');
       return;
     }
 
@@ -3413,35 +4442,198 @@ class _ScheduleVisitSheetState extends State<_ScheduleVisitSheet> {
         int.tryParse(_sessionAmountController.text.trim()) ?? 0;
     final amountError = _sessionAmountError(patient, sessionAmount);
     if (amountError != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(amountError)),
-      );
+      setState(() => _saveError = amountError);
       return;
     }
+
+    // Schedule reminders if patient has reminders enabled
+    if (patient.remindersEnabled) {
+      _scheduleRemindersForVisit(
+        patient,
+        visitAt,
+        doctor,
+      );
+    }
+
+    final nextVisitId = patient.nextVisitAt == visitAt.toIso8601String() &&
+            patient.nextVisitId.isNotEmpty
+        ? patient.nextVisitId
+        : _generateVisitId(patient.id, visitAt);
 
     final updatedPatient = patient.copyWith(
       nextVisitAt: visitAt.toIso8601String(),
       nextVisit: _formatVisitDateTime(context, visitAt),
-      assignedDoctor: _selectedDoctor,
+      nextVisitId: nextVisitId,
+      assignedDoctor: doctor,
       nextVisitAmount: sessionAmount,
+      estimateNotes: _notesController.text.trim(),
+      caseMedia: List.unmodifiable(_caseMedia),
     );
 
     Navigator.pop(context, updatedPatient);
   }
 
+  List<AppointmentReminder> _scheduleRemindersForVisit(
+    Patient patient,
+    DateTime visitAt,
+    String doctorName,
+  ) {
+    final reminders = <AppointmentReminder>[];
+
+    // Schedule 24 hours before reminder
+    final dayBefore = visitAt.subtract(const Duration(hours: 24));
+    if (dayBefore.isAfter(DateTime.now())) {
+      reminders.add(AppointmentReminder(
+        id: 'reminder_${patient.id}_${visitAt.millisecondsSinceEpoch}_day_before',
+        patientId: patient.id,
+        patientName: patient.name,
+        patientPhone: patient.phone,
+        visitAt: visitAt,
+        doctorName: doctorName,
+        reminderType: ReminderType.dayBefore,
+        scheduledFor: dayBefore,
+      ));
+    }
+
+    // Schedule 1 hour before reminder
+    final hourBefore = visitAt.subtract(const Duration(hours: 1));
+    if (hourBefore.isAfter(DateTime.now())) {
+      reminders.add(AppointmentReminder(
+        id: 'reminder_${patient.id}_${visitAt.millisecondsSinceEpoch}_hour_before',
+        patientId: patient.id,
+        patientName: patient.name,
+        patientPhone: patient.phone,
+        visitAt: visitAt,
+        doctorName: doctorName,
+        reminderType: ReminderType.hourBefore,
+        scheduledFor: hourBefore,
+      ));
+    }
+
+    // Schedule morning of reminder (9 AM on the day of appointment)
+    final morningOf = DateTime(visitAt.year, visitAt.month, visitAt.day, 9, 0);
+    if (morningOf.isAfter(DateTime.now()) && morningOf.isBefore(visitAt)) {
+      reminders.add(AppointmentReminder(
+        id: 'reminder_${patient.id}_${visitAt.millisecondsSinceEpoch}_morning_of',
+        patientId: patient.id,
+        patientName: patient.name,
+        patientPhone: patient.phone,
+        visitAt: visitAt,
+        doctorName: doctorName,
+        reminderType: ReminderType.morningOf,
+        scheduledFor: morningOf,
+      ));
+    }
+
+    return reminders;
+  }
+
+  void _openCaseMedia() async {
+    final result = await showModalBottomSheet<List<CaseMedia>>(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) => _CaseMediaSheet(
+        initialMedia: _caseMedia,
+      ),
+    );
+    if (result != null) {
+      setState(() {
+        _caseMedia = result;
+      });
+    }
+  }
+
+  void _cancelVisit() async {
+    final patient = widget.initialPatient;
+    if (patient == null) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Cancel Visit'),
+        content: const Text('Are you sure you want to cancel this visit?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('No'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Yes'),
+          ),
+        ],
+      ),
+    );
+
+    if (!mounted) return;
+    if (confirmed == true) {
+      Navigator.pop(
+        context,
+        _ScheduleVisitRequest(
+          patient: patient,
+          cancel: true,
+        ),
+      );
+    }
+  }
+
+  void _markVisitPaid() async {
+    final patient = widget.initialPatient;
+    if (patient == null || widget.onMarkVisitPaid == null) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Mark Visit Paid'),
+        content:
+            const Text('Are you sure you want to mark this visit as paid?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('No'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Yes'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true) {
+      widget.onMarkVisitPaid!(patient);
+      if (!mounted) return;
+      Navigator.pop(context);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-    final maxSheetHeight = MediaQuery.sizeOf(context).height * 0.92;
+    final screenHeight = MediaQuery.sizeOf(context).height;
+    final maxSheetHeight = screenHeight * 0.92;
+    final sheetHeight =
+        bottomInset > 0 ? maxSheetHeight - bottomInset : maxSheetHeight;
     final availableSlots = _availableSlots;
     final selectedPatient = _selectedPatient;
     final maxSessionAmount =
         selectedPatient == null ? 0 : _maxSessionAmountFor(selectedPatient);
+    final editingPatient = widget.initialPatient;
+    final visitPaid = editingPatient != null &&
+        editingPatient.billingRecords.any((record) {
+          if (editingPatient.nextVisitId.isNotEmpty) {
+            return record.id == editingPatient.nextVisitId && record.isPaid;
+          }
+          final visitAt = _parseVisitDateTime(editingPatient);
+          return visitAt != null &&
+              record.isPaid &&
+              record.visitAt == visitAt.toIso8601String();
+        });
 
     return Padding(
       padding: EdgeInsets.only(bottom: bottomInset),
       child: Container(
-        constraints: BoxConstraints(maxHeight: maxSheetHeight),
+        constraints: BoxConstraints(maxHeight: sheetHeight),
         padding: const EdgeInsets.fromLTRB(24, 14, 24, 24),
         decoration: const BoxDecoration(
           color: Colors.white,
@@ -3466,7 +4658,9 @@ class _ScheduleVisitSheetState extends State<_ScheduleVisitSheet> {
                 ),
                 const Gap(20),
                 Text(
-                  'Schedule Visit',
+                  widget.initialPatient != null
+                      ? 'Edit Visit'
+                      : 'Schedule Visit',
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: Responsive.fontSize(context, 20),
                     fontWeight: FontWeight.w700,
@@ -3482,38 +4676,43 @@ class _ScheduleVisitSheetState extends State<_ScheduleVisitSheet> {
                   ),
                 ),
                 const Gap(20),
-                DropdownButtonFormField<Patient>(
-                  initialValue: _selectedPatient,
-                  items: widget.patients.map((patient) {
-                    return DropdownMenuItem(
-                      value: patient,
-                      child: Text(patient.name),
-                    );
-                  }).toList(),
-                  onChanged: (patient) {
+                SearchableDropdown<String>(
+                  value: _selectedPatient?.id,
+                  items: widget.patients
+                      .map((patient) => DropdownMenuItem(
+                            value: patient.id,
+                            child: Text(patient.name),
+                          ))
+                      .toList(),
+                  hintText: 'Patient',
+                  searchHintText: 'Search patient',
+                  onChanged: (patientId) {
                     setState(() {
-                      _selectedPatient = patient;
+                      _selectedPatient = widget.patients.firstWhere(
+                        (patient) => patient.id == patientId,
+                        orElse: () => widget.patients.first,
+                      );
                       _selectedSlot = null;
                       _sessionAmountController.text =
-                          patient == null || patient.nextVisitAmount <= 0
+                          _selectedPatient == null ||
+                                  _selectedPatient!.nextVisitAmount <= 0
                               ? ''
-                              : patient.nextVisitAmount.toString();
+                              : _selectedPatient!.nextVisitAmount.toString();
                     });
                   },
-                  decoration: const InputDecoration(
-                    labelText: 'Patient',
-                    prefixIcon: Icon(Icons.person_outline_rounded),
-                  ),
+                  prefixIcon: const Icon(Icons.person_outline_rounded),
                 ),
                 const Gap(12),
-                DropdownButtonFormField<String>(
-                  initialValue: _selectedDoctor,
-                  items: widget.doctorNames.map((doctor) {
-                    return DropdownMenuItem(
-                      value: doctor,
-                      child: Text(doctor),
-                    );
-                  }).toList(),
+                SearchableDropdown<String>(
+                  value: _selectedDoctor,
+                  items: widget.doctorNames
+                      .map((doctor) => DropdownMenuItem(
+                            value: doctor,
+                            child: Text(doctor),
+                          ))
+                      .toList(),
+                  hintText: 'Doctor',
+                  searchHintText: 'Search doctor',
                   onChanged: (doctor) {
                     if (doctor == null) return;
                     setState(() {
@@ -3521,10 +4720,19 @@ class _ScheduleVisitSheetState extends State<_ScheduleVisitSheet> {
                       _selectedSlot = null;
                     });
                   },
-                  decoration: const InputDecoration(
-                    labelText: 'Doctor',
-                    prefixIcon: Icon(Icons.medical_services_outlined),
+                  prefixIcon: const Icon(Icons.medical_services_outlined),
+                ),
+                const Gap(12),
+                TextFormField(
+                  readOnly: true,
+                  onTap: _pickDate,
+                  decoration: InputDecoration(
+                    labelText: 'Date',
+                    hintText: 'Select visit date',
+                    prefixIcon: const Icon(Icons.calendar_today_outlined),
+                    suffixIcon: const Icon(Icons.arrow_drop_down_rounded),
                   ),
+                  controller: _dateController,
                 ),
                 const Gap(12),
                 TextFormField(
@@ -3549,17 +4757,41 @@ class _ScheduleVisitSheetState extends State<_ScheduleVisitSheet> {
                   ),
                 ],
                 const Gap(12),
+                TextFormField(
+                  controller: _notesController,
+                  maxLines: 3,
+                  textInputAction: TextInputAction.newline,
+                  decoration: const InputDecoration(
+                    labelText: 'Notes',
+                    hintText: 'Additional notes for this visit',
+                    prefixIcon: Icon(Icons.notes_outlined),
+                  ),
+                ),
+                if (_saveError != null) ...[
+                  const Gap(8),
+                  Text(
+                    _saveError!,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: Responsive.fontSize(context, 12),
+                      color: AppTheme.error,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+                const Gap(12),
                 InkWell(
-                  onTap: _pickDate,
+                  onTap: _openCaseMedia,
                   borderRadius: BorderRadius.circular(12),
                   child: InputDecorator(
                     decoration: const InputDecoration(
-                      labelText: 'Visit Date',
-                      prefixIcon: Icon(Icons.calendar_today_rounded),
+                      labelText: 'Case Media',
+                      prefixIcon: Icon(Icons.photo_library_outlined),
+                      suffixIcon: Icon(Icons.chevron_right_rounded),
                     ),
                     child: Text(
-                      MaterialLocalizations.of(context)
-                          .formatMediumDate(_selectedDate),
+                      _caseMedia.isEmpty
+                          ? 'Add photos and files'
+                          : '${_caseMedia.length} item${_caseMedia.length == 1 ? '' : 's'}',
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: Responsive.fontSize(context, 14),
                         color: AppTheme.textPrimary,
@@ -3606,6 +4838,84 @@ class _ScheduleVisitSheetState extends State<_ScheduleVisitSheet> {
                     }).toList(),
                   ),
                 const Gap(20),
+                if (widget.initialPatient != null) ...[
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: _cancelVisit,
+                          style: OutlinedButton.styleFrom(
+                            side: BorderSide(color: AppTheme.error),
+                            foregroundColor: AppTheme.error,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          child: Text(
+                            'Cancel Visit',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: Responsive.fontSize(context, 14),
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const Gap(12),
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: widget.onCompleteVisit == null
+                              ? null
+                              : () {
+                                  widget
+                                      .onCompleteVisit!(widget.initialPatient!);
+                                  if (mounted) Navigator.pop(context);
+                                },
+                          style: OutlinedButton.styleFrom(
+                            side: BorderSide(color: AppTheme.primaryBorder),
+                            foregroundColor: AppTheme.primary,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          child: Text(
+                            'Complete Visit',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: Responsive.fontSize(context, 14),
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const Gap(12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ElevatedButton(
+                          onPressed: visitPaid ? null : _markVisitPaid,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppTheme.primary,
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            elevation: 0,
+                          ),
+                          child: Text(
+                            visitPaid ? 'Billed ✓' : 'Mark Paid',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: Responsive.fontSize(context, 14),
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const Gap(12),
+                ],
+                const Gap(20),
                 SizedBox(
                   width: double.infinity,
                   height: 52,
@@ -3620,7 +4930,9 @@ class _ScheduleVisitSheetState extends State<_ScheduleVisitSheet> {
                       elevation: 0,
                     ),
                     child: Text(
-                      'Schedule Visit',
+                      widget.initialPatient != null
+                          ? 'Update Visit'
+                          : 'Schedule Visit',
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: Responsive.fontSize(context, 15),
                         fontWeight: FontWeight.w700,
@@ -3950,8 +5262,8 @@ class _AddPatientSheetState extends State<_AddPatientSheet> {
                       ),
                       const Gap(12),
                       Expanded(
-                        child: DropdownButtonFormField<String>(
-                          initialValue: _gender,
+                        child: SearchableDropdown<String>(
+                          value: _gender,
                           items: const [
                             DropdownMenuItem(
                                 value: 'Female', child: Text('Female')),
@@ -3960,6 +5272,8 @@ class _AddPatientSheetState extends State<_AddPatientSheet> {
                             DropdownMenuItem(
                                 value: 'Other', child: Text('Other')),
                           ],
+                          hintText: 'Select gender',
+                          searchHintText: 'Search gender',
                           onChanged: (value) {
                             if (value != null) {
                               setState(() => _gender = value);
@@ -4010,18 +5324,17 @@ class _AddPatientSheetState extends State<_AddPatientSheet> {
                   const Gap(10),
 
                   // Dropdown to pick from common treatments
-                  DropdownButtonFormField<String>(
-                    initialValue: _selectedTreatmentDropdown,
-                    hint: const Text('Select a treatment'),
-                    isExpanded: true,
+                  SearchableDropdown<String>(
+                    value: _selectedTreatmentDropdown,
                     items: [
-                      ..._commonTreatments.map(
-                        (t) => DropdownMenuItem(
+                      for (final t in _commonTreatments)
+                        DropdownMenuItem(
                           value: t,
                           child: Text(t, overflow: TextOverflow.ellipsis),
                         ),
-                      ),
                     ],
+                    hintText: 'Select a treatment',
+                    searchHintText: 'Search treatments',
                     onChanged: (value) {
                       if (value == null) return;
                       final exists = _selectedTreatments
@@ -4446,26 +5759,52 @@ class _ClinicalTab extends StatelessWidget {
     required this.patients,
     required this.onOpenPatient,
     required this.onScheduleFollowUp,
+    required this.onOpenStaff,
   });
 
   final List<Patient> patients;
   final ValueChanged<Patient> onOpenPatient;
   final ValueChanged<Patient> onScheduleFollowUp;
+  final VoidCallback onOpenStaff;
 
   @override
   Widget build(BuildContext context) {
     final hPad = Responsive.pagePadding(context);
-    final withTreatments =
-        patients.where((patient) => patient.treatments.isNotEmpty).toList();
-    final withMedications = patients
-        .where((patient) => patient.currentMedications.trim().isNotEmpty)
-        .toList();
-    final followUps =
-        patients.where((patient) => patient.nextVisitAt != null).toList();
-    final treatmentWorklist = [
-      ...patients.where((patient) => patient.treatments.isNotEmpty),
-      ...patients.where((patient) => patient.treatments.isEmpty),
-    ];
+    final today = DateTime.now();
+    final todayVisits = patients.where((patient) {
+      if (patient.nextVisitAt == null) return false;
+      final visitDate = DateTime.tryParse(patient.nextVisitAt!);
+      return visitDate != null &&
+          visitDate.year == today.year &&
+          visitDate.month == today.month &&
+          visitDate.day == today.day;
+    }).toList();
+
+    final totalPatients = patients.length;
+    final activeTreatments =
+        patients.where((patient) => patient.treatments.isNotEmpty).length;
+    final pendingFollowUps =
+        patients.where((patient) => patient.nextVisitAt != null).length;
+    final todayRevenue = todayVisits.fold<int>(
+        0, (total, patient) => total + patient.nextVisitAmount);
+    final avgTreatments = patients.isEmpty
+        ? 0
+        : (patients.fold<int>(
+                    0, (total, patient) => total + patient.treatments.length) /
+                patients.length)
+            .round();
+    final openCases = patients
+        .where((patient) =>
+            patient.treatments.isNotEmpty && patient.nextVisitAt != null)
+        .length;
+    final activeDoctors = patients
+        .map((patient) => patient.assignedDoctor.trim())
+        .where((name) => name.isNotEmpty)
+        .toSet()
+        .length;
+    final followUpRate = patients.isEmpty
+        ? 0
+        : ((pendingFollowUps * 100) / patients.length).round();
 
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 28),
@@ -4473,25 +5812,122 @@ class _ClinicalTab extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _TabHeader(
-            title: 'Clinical',
+            title: 'Clinical Dashboard',
             icon: Icons.medical_services_rounded,
           ).animate().fadeIn(duration: 300.ms),
           const Gap(18),
+          // Dashboard Cards Row 1
+          Row(
+            children: [
+              Expanded(
+                child: _DashboardCard(
+                  icon: Icons.people_alt_rounded,
+                  title: 'Total Patients',
+                  value: totalPatients.toString(),
+                  color: AppTheme.primary,
+                  onTap: () => _showPatientsPopup(
+                    context,
+                    patients,
+                    'All Patients',
+                    onPatientTap: onOpenPatient,
+                  ),
+                ),
+              ),
+              const Gap(12),
+              Expanded(
+                child: _DashboardCard(
+                  icon: Icons.healing_rounded,
+                  title: 'Active Treatments',
+                  value: activeTreatments.toString(),
+                  color: AppTheme.accent,
+                  onTap: () => _showPatientsPopup(
+                    context,
+                    patients.where((p) => p.treatments.isNotEmpty).toList(),
+                    'Patients with Active Treatments',
+                    onPatientTap: onOpenPatient,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const Gap(12),
+          // Dashboard Cards Row 2
+          Row(
+            children: [
+              Expanded(
+                child: _DashboardCard(
+                  icon: Icons.calendar_today_rounded,
+                  title: 'Today\'s Visits',
+                  value: todayVisits.length.toString(),
+                  color: AppTheme.success,
+                  onTap: () => _showPatientsPopup(
+                    context,
+                    todayVisits,
+                    'Today\'s Scheduled Visits',
+                    onPatientTap: onOpenPatient,
+                  ),
+                ),
+              ),
+              const Gap(12),
+              Expanded(
+                child: _DashboardCard(
+                  icon: Icons.attach_money_rounded,
+                  title: 'Today\'s Revenue',
+                  value: '₹${_formatCurrency(todayRevenue)}',
+                  color: AppTheme.warning,
+                  onTap: () => _showRevenuePopup(context, todayVisits),
+                ),
+              ),
+            ],
+          ),
+          const Gap(12),
+          // Dashboard Cards Row 3
+          Row(
+            children: [
+              Expanded(
+                child: _DashboardCard(
+                  icon: Icons.schedule_rounded,
+                  title: 'Pending Follow-ups',
+                  value: pendingFollowUps.toString(),
+                  color: AppTheme.accent,
+                  onTap: () => _showPatientsPopup(
+                    context,
+                    patients.where((p) => p.nextVisitAt != null).toList(),
+                    'Patients with Pending Follow-ups',
+                    onPatientTap: onScheduleFollowUp,
+                  ),
+                ),
+              ),
+              const Gap(12),
+              Expanded(
+                child: _DashboardCard(
+                  icon: Icons.badge_rounded,
+                  title: 'Staff Management',
+                  value: 'Manage',
+                  color: AppTheme.primary,
+                  onTap: onOpenStaff,
+                ),
+              ),
+            ],
+          ),
+          const Gap(24),
+          const _SectionLabel(title: 'Clinical Insights'),
+          const Gap(10),
           Row(
             children: [
               Expanded(
                 child: _MetricCard(
-                  label: 'PATIENTS',
-                  value: patients.length.toString(),
-                  icon: Icons.people_alt_outlined,
+                  label: 'AVG TREATMENTS',
+                  value: avgTreatments.toString(),
+                  icon: Icons.timeline_rounded,
                 ),
               ),
               const Gap(12),
               Expanded(
                 child: _MetricCard(
-                  label: 'TREATMENTS',
-                  value: withTreatments.length.toString(),
-                  icon: Icons.healing_outlined,
+                  label: 'FOLLOW-UP RATE',
+                  value: '$followUpRate%',
+                  icon: Icons.sync_alt_rounded,
                 ),
               ),
             ],
@@ -4501,105 +5937,437 @@ class _ClinicalTab extends StatelessWidget {
             children: [
               Expanded(
                 child: _MetricCard(
-                  label: 'MEDICATIONS',
-                  value: withMedications.length.toString(),
-                  icon: Icons.medication_outlined,
+                  label: 'OPEN CASES',
+                  value: openCases.toString(),
+                  icon: Icons.folder_open_outlined,
                 ),
               ),
               const Gap(12),
               Expanded(
                 child: _MetricCard(
-                  label: 'FOLLOW UPS',
-                  value: followUps.length.toString(),
-                  icon: Icons.event_available_outlined,
+                  label: 'DOCTORS ACTIVE',
+                  value: activeDoctors.toString(),
+                  icon: Icons.person_search_rounded,
                 ),
               ),
             ],
           ),
-          const Gap(22),
-          const _SectionLabel(title: 'Treatment Worklist'),
-          const Gap(10),
-          if (patients.isEmpty)
-            _EmptyActionCard(
-              icon: Icons.medical_information_outlined,
-              message: 'Add patients to start building clinical records.',
-            )
-          else
-            ...treatmentWorklist.take(8).map((patient) {
-              final primaryDetail = patient.treatments.isEmpty
-                  ? 'No treatment plan added'
-                  : patient.treatments.join(', ');
-              final trailing =
-                  patient.nextVisitAt == null ? 'Follow up' : patient.nextVisit;
-              return _ActionListTile(
-                icon: Icons.healing_outlined,
-                title: patient.name,
-                subtitle: primaryDetail,
-                trailing: trailing,
-                onTap: () => onOpenPatient(patient),
-                onLongPress: () => onScheduleFollowUp(patient),
-                onTrailingTap: () => onScheduleFollowUp(patient),
-              );
-            }),
-          if (patients.isNotEmpty) ...[
-            const Gap(6),
-            _ClinicalFollowUpCard(
-              onTap: () => onScheduleFollowUp(
-                followUps.isNotEmpty ? followUps.first : patients.first,
-              ),
-              pendingCount: followUps.length,
+          const Gap(24),
+        ],
+      ),
+    );
+  }
+
+  void _showPatientsPopup(
+    BuildContext context,
+    List<Patient> patients,
+    String title, {
+    required ValueChanged<Patient> onPatientTap,
+  }) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _PatientsPopup(
+          title: title, patients: patients, onPatientTap: onPatientTap),
+    );
+  }
+
+  void _showRevenuePopup(BuildContext context, List<Patient> todayVisits) {
+    final totalRevenue = todayVisits.fold<int>(
+        0, (total, patient) => total + patient.nextVisitAmount);
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (_) =>
+          _RevenuePopup(todayVisits: todayVisits, totalRevenue: totalRevenue),
+    );
+  }
+}
+
+class _DashboardCard extends StatelessWidget {
+  const _DashboardCard({
+    required this.icon,
+    required this.title,
+    required this.value,
+    required this.color,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String value;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppTheme.divider),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.04),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
             ),
           ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Icon(icon, size: 20, color: color),
+                ),
+                const Spacer(),
+                Icon(Icons.chevron_right_rounded,
+                    size: 20, color: AppTheme.textMuted),
+              ],
+            ),
+            const Gap(12),
+            Text(
+              value,
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 24,
+                fontWeight: FontWeight.w800,
+                color: AppTheme.textPrimary,
+              ),
+            ),
+            const Gap(4),
+            Text(
+              title,
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 12,
+                color: AppTheme.textSecondary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PatientsPopup extends StatelessWidget {
+  const _PatientsPopup({
+    required this.title,
+    required this.patients,
+    required this.onPatientTap,
+  });
+
+  final String title;
+  final List<Patient> patients;
+  final ValueChanged<Patient> onPatientTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      constraints:
+          BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.8),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              border: Border(bottom: BorderSide(color: AppTheme.divider)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        title,
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.textPrimary,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon:
+                          Icon(Icons.close_rounded, color: AppTheme.textMuted),
+                    ),
+                  ],
+                ),
+                const Gap(8),
+                Text(
+                  '${patients.length} ${patients.length == 1 ? 'patient' : 'patients'} with active treatment plans',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 14,
+                    color: AppTheme.textSecondary,
+                    height: 1.4,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (patients.isEmpty)
+            Container(
+              padding: const EdgeInsets.all(40),
+              child: Column(
+                children: [
+                  Icon(Icons.people_alt_outlined,
+                      size: 48, color: AppTheme.textMuted),
+                  const Gap(16),
+                  Text(
+                    'No patients found',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 16,
+                      color: AppTheme.textMuted,
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else
+            Expanded(
+              child: ListView.builder(
+                padding: const EdgeInsets.all(20),
+                itemCount: patients.length,
+                itemBuilder: (context, index) {
+                  final patient = patients[index];
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: AppTheme.background,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppTheme.divider),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: AppTheme.primary,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Center(
+                            child: Text(
+                              patient.name.isNotEmpty
+                                  ? patient.name[0].toUpperCase()
+                                  : '?',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const Gap(12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                patient.name,
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppTheme.textPrimary,
+                                ),
+                              ),
+                              if (patient.treatments.isNotEmpty) ...[
+                                const Gap(4),
+                                Text(
+                                  patient.treatments.join(', '),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 12,
+                                    color: AppTheme.textSecondary,
+                                  ),
+                                ),
+                              ],
+                              if (patient.nextVisitAt != null) ...[
+                                const Gap(6),
+                                Text(
+                                  'Next visit: ${patient.nextVisit}',
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 12,
+                                    color: AppTheme.success,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () {
+                            Navigator.of(context).pop();
+                            onPatientTap(patient);
+                          },
+                          icon: Icon(Icons.chevron_right_rounded,
+                              color: AppTheme.primary),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
         ],
       ),
     );
   }
 }
 
-class _ClinicalFollowUpCard extends StatelessWidget {
-  const _ClinicalFollowUpCard({
-    required this.onTap,
-    required this.pendingCount,
+class _RevenuePopup extends StatelessWidget {
+  const _RevenuePopup({
+    required this.todayVisits,
+    required this.totalRevenue,
   });
 
-  final VoidCallback onTap;
-  final int pendingCount;
+  final List<Patient> todayVisits;
+  final int totalRevenue;
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: AppTheme.primaryLight,
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
-        child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: AppTheme.primaryBorder),
-          ),
-          child: Row(
-            children: [
-              Icon(Icons.event_available_outlined, color: AppTheme.primary),
-              const Gap(12),
-              Expanded(
-                child: Text(
-                  pendingCount == 0
-                      ? 'Schedule follow-up'
-                      : '$pendingCount follow-up${pendingCount == 1 ? '' : 's'} scheduled',
+    return Container(
+      constraints:
+          BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.8),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              border: Border(bottom: BorderSide(color: AppTheme.divider)),
+            ),
+            child: Row(
+              children: [
+                Text(
+                  'Today\'s Revenue',
                   style: GoogleFonts.plusJakartaSans(
-                    fontSize: Responsive.fontSize(context, 13),
-                    fontWeight: FontWeight.w800,
-                    color: AppTheme.textSecondary,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.textPrimary,
                   ),
                 ),
-              ),
-              Icon(Icons.chevron_right_rounded, color: AppTheme.primary),
-            ],
+                const Spacer(),
+                IconButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: Icon(Icons.close_rounded, color: AppTheme.textMuted),
+                ),
+              ],
+            ),
           ),
-        ),
+          Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    color: AppTheme.primaryLight,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: AppTheme.primaryBorder),
+                  ),
+                  child: Column(
+                    children: [
+                      Text(
+                        '₹${_formatCurrency(totalRevenue)}',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 32,
+                          fontWeight: FontWeight.w800,
+                          color: AppTheme.primary,
+                        ),
+                      ),
+                      const Gap(8),
+                      Text(
+                        'Total Expected Revenue',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 14,
+                          color: AppTheme.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Gap(20),
+                Text(
+                  'Scheduled Visits (${todayVisits.length})',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.textPrimary,
+                  ),
+                ),
+                const Gap(12),
+                if (todayVisits.isEmpty)
+                  Container(
+                    padding: const EdgeInsets.all(20),
+                    child: Text(
+                      'No visits scheduled for today',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 14,
+                        color: AppTheme.textMuted,
+                      ),
+                    ),
+                  )
+                else
+                  ...todayVisits.map((patient) => Container(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: AppTheme.background,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: AppTheme.divider),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                patient.name,
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppTheme.textPrimary,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              '₹${_formatCurrency(patient.nextVisitAmount)}',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                color: AppTheme.primary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      )),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -4644,16 +6412,87 @@ class _PatientDetailScreenState extends State<_PatientDetailScreen> {
   }
 
   Future<void> _openCaseMedia() async {
-    final media = await showModalBottomSheet<List<CaseMedia>>(
+    await _showMediaSourcePicker();
+  }
+
+  Future<void> _showMediaSourcePicker() async {
+    final source = await showModalBottomSheet<ImageSource>(
       context: context,
-      isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => _CaseMediaSheet(initialMedia: _patient.caseMedia),
+      builder: (_) => _MediaSourceSheet(),
     );
-    if (media == null) return;
+    if (source == null) return;
+    await _pickMediaFromSource(source);
+  }
+
+  Future<void> _pickMediaFromSource(ImageSource source) async {
+    final picker = ImagePicker();
+    final pickedFile = await picker.pickImage(source: source);
+    if (pickedFile == null) return;
+
+    final newMedia = CaseMedia(
+      label: 'Photo',
+      url: pickedFile.path,
+      kind: 'Photo',
+    );
+
     await _saveCasePatient(
       _patient.copyWith(
-        caseMedia: List.unmodifiable(media),
+        caseMedia: List.unmodifiable([..._patient.caseMedia, newMedia]),
+      ),
+    );
+  }
+
+  Future<void> _viewCaseMedia(CaseMedia media) async {
+    final isNetwork =
+        media.url.startsWith('http://') || media.url.startsWith('https://');
+    final isImage = media.url.toLowerCase().contains('.png') ||
+        media.url.toLowerCase().contains('.jpg') ||
+        media.url.toLowerCase().contains('.jpeg') ||
+        media.url.toLowerCase().contains('.webp');
+
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(
+          media.label.isEmpty ? media.kind : media.label,
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: Responsive.fontSize(context, 16),
+            fontWeight: FontWeight.w700,
+            color: AppTheme.textPrimary,
+          ),
+        ),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: isImage
+              ? isNetwork
+                  ? Image.network(
+                      media.url,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, __, ___) => Text(
+                        'Unable to load image.',
+                        style: GoogleFonts.plusJakartaSans(
+                          color: AppTheme.textMuted,
+                        ),
+                      ),
+                    )
+                  : Image.file(
+                      File(media.url),
+                      fit: BoxFit.contain,
+                    )
+              : Text(
+                  media.url,
+                  style: GoogleFonts.plusJakartaSans(
+                    color: AppTheme.textSecondary,
+                  ),
+                ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Close'),
+          ),
+        ],
       ),
     );
   }
@@ -4835,10 +6674,6 @@ class _PatientDetailScreenState extends State<_PatientDetailScreen> {
                   const Gap(8),
                   _PaymentSummaryPanel(patient: _patient),
                   const Gap(16),
-                  _PatientCaseTools(
-                    onMedia: _openCaseMedia,
-                  ),
-                  const Gap(16),
                   const _SectionLabel(title: 'Tooth Map'),
                   const Gap(8),
                   _PatientDetailPanel(
@@ -4879,6 +6714,7 @@ class _PatientDetailScreenState extends State<_PatientDetailScreen> {
                   _PatientMediaPanel(
                     media: _patient.caseMedia,
                     onOpenMedia: _openCaseMedia,
+                    onOpenMediaViewer: _viewCaseMedia,
                   ),
                   const Gap(16),
                   const _SectionLabel(title: 'Notes'),
@@ -4951,40 +6787,6 @@ class _PatientDetailAction extends StatelessWidget {
   }
 }
 
-class _PatientCaseTools extends StatelessWidget {
-  const _PatientCaseTools({
-    required this.onMedia,
-  });
-
-  final VoidCallback onMedia;
-
-  @override
-  Widget build(BuildContext context) {
-    final tools = [
-      (Icons.image_outlined, 'Media', onMedia),
-    ];
-
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: tools.map((tool) {
-        return ActionChip(
-          avatar: Icon(tool.$1, size: 17, color: AppTheme.primary),
-          label: Text(tool.$2),
-          onPressed: tool.$3,
-          backgroundColor: Colors.white,
-          side: BorderSide(color: AppTheme.divider),
-          labelStyle: GoogleFonts.plusJakartaSans(
-            fontSize: Responsive.fontSize(context, 12),
-            fontWeight: FontWeight.w800,
-            color: AppTheme.textPrimary,
-          ),
-        );
-      }).toList(),
-    );
-  }
-}
-
 class _CaseMediaSheet extends StatefulWidget {
   const _CaseMediaSheet({required this.initialMedia});
 
@@ -4997,7 +6799,7 @@ class _CaseMediaSheet extends StatefulWidget {
 class _CaseMediaSheetState extends State<_CaseMediaSheet> {
   final _labelController = TextEditingController();
   final _urlController = TextEditingController();
-  String _kind = 'X-ray';
+  String _kind = 'Photo';
 
   @override
   void dispose() {
@@ -5024,19 +6826,39 @@ class _CaseMediaSheetState extends State<_CaseMediaSheet> {
     );
   }
 
+  Future<void> _pickImage(ImageSource source) async {
+    final picker = ImagePicker();
+    final pickedFile = await picker.pickImage(source: source);
+    if (pickedFile != null) {
+      setState(() {
+        _urlController.text = pickedFile.path;
+        if (_labelController.text.trim().isEmpty) {
+          _labelController.text = 'Photo';
+        }
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return _CaseFormFrame(
       title: 'Add Case Media',
       children: [
-        DropdownButtonFormField<String>(
-          initialValue: _kind,
+        SearchableDropdown<String>(
+          value: _kind,
           items: const [
-            DropdownMenuItem(value: 'X-ray', child: Text('X-ray')),
             DropdownMenuItem(value: 'Photo', child: Text('Photo')),
-            DropdownMenuItem(value: 'Document', child: Text('Document')),
+            DropdownMenuItem(
+                value: 'Prescription', child: Text('Prescription')),
+            DropdownMenuItem(value: 'Tooth Map', child: Text('Tooth Map')),
           ],
-          onChanged: (value) => setState(() => _kind = value ?? _kind),
+          hintText: 'Select type',
+          searchHintText: 'Search media type',
+          onChanged: (value) {
+            if (value != null) {
+              setState(() => _kind = value);
+            }
+          },
           decoration: const InputDecoration(
             labelText: 'Type',
             prefixIcon: Icon(Icons.perm_media_outlined),
@@ -5051,13 +6873,50 @@ class _CaseMediaSheetState extends State<_CaseMediaSheet> {
           ),
         ),
         const Gap(12),
-        TextField(
-          controller: _urlController,
-          decoration: const InputDecoration(
-            labelText: 'File / image URL',
-            prefixIcon: Icon(Icons.link_rounded),
+        if (_kind == 'Photo') ...[
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              onPressed: () => _pickImage(ImageSource.gallery),
+              icon: const Icon(Icons.photo_library_outlined),
+              label: const Text('Choose from Gallery'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.primary,
+                foregroundColor: Colors.white,
+              ),
+            ),
           ),
-        ),
+          const Gap(8),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              onPressed: () => _pickImage(ImageSource.camera),
+              icon: const Icon(Icons.camera_alt_outlined),
+              label: const Text('Take Photo'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.primary,
+                foregroundColor: Colors.white,
+              ),
+            ),
+          ),
+          if (_urlController.text.isNotEmpty) ...[
+            const Gap(12),
+            Text(
+              'Selected file: ${_urlController.text.split('/').last}',
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: Responsive.fontSize(context, 12),
+                color: AppTheme.textSecondary,
+              ),
+            ),
+          ],
+        ] else
+          TextField(
+            controller: _urlController,
+            decoration: const InputDecoration(
+              labelText: 'File / image URL',
+              prefixIcon: Icon(Icons.link_rounded),
+            ),
+          ),
         const Gap(18),
         _SheetSaveButton(label: 'Save Media', onTap: _save),
       ],
@@ -5189,10 +7048,12 @@ class _PatientMediaPanel extends StatelessWidget {
   const _PatientMediaPanel({
     required this.media,
     required this.onOpenMedia,
+    required this.onOpenMediaViewer,
   });
 
   final List<CaseMedia> media;
   final VoidCallback onOpenMedia;
+  final ValueChanged<CaseMedia> onOpenMediaViewer;
 
   @override
   Widget build(BuildContext context) {
@@ -5217,13 +7078,50 @@ class _PatientMediaPanel extends StatelessWidget {
             )
           else
             for (final m in media)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text(
-                  '${m.label} (${m.kind}): ${m.url}',
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: Responsive.fontSize(context, 13),
-                    color: AppTheme.textPrimary,
+              GestureDetector(
+                onTap: () => onOpenMediaViewer(m),
+                child: Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppTheme.background,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppTheme.divider),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      _MediaThumbnail(url: m.url),
+                      const Gap(10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              m.label.isEmpty ? m.kind : m.label,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: Responsive.fontSize(context, 14),
+                                fontWeight: FontWeight.w700,
+                                color: AppTheme.textPrimary,
+                              ),
+                            ),
+                            const Gap(4),
+                            Text(
+                              m.kind,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: Responsive.fontSize(context, 12),
+                                color: AppTheme.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Gap(10),
+                      Icon(Icons.chevron_right_rounded,
+                          color: AppTheme.primary, size: 18),
+                    ],
                   ),
                 ),
               ),
@@ -5246,36 +7144,152 @@ class _PatientMediaPanel extends StatelessWidget {
   }
 }
 
+class _MediaThumbnail extends StatelessWidget {
+  const _MediaThumbnail({required this.url});
+
+  final String url;
+
+  bool get _isNetwork =>
+      url.toLowerCase().startsWith('http://') ||
+      url.toLowerCase().startsWith('https://');
+
+  bool get _isImage =>
+      url.toLowerCase().contains('.png') ||
+      url.toLowerCase().contains('.jpg') ||
+      url.toLowerCase().contains('.jpeg') ||
+      url.toLowerCase().contains('.webp');
+
+  @override
+  Widget build(BuildContext context) {
+    if (_isImage) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          width: 56,
+          height: 56,
+          color: AppTheme.primaryLight,
+          child: _isNetwork
+              ? Image.network(url, fit: BoxFit.cover)
+              : Image.file(File(url), fit: BoxFit.cover),
+        ),
+      );
+    }
+
+    return Container(
+      width: 56,
+      height: 56,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(10),
+        color: AppTheme.primaryLight,
+      ),
+      child: Icon(Icons.insert_drive_file_outlined,
+          color: AppTheme.primary, size: 26),
+    );
+  }
+}
+
+class _MediaSourceSheet extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      padding: const EdgeInsets.symmetric(vertical: 20),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Add Case Media',
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: AppTheme.textPrimary,
+              ),
+            ),
+            const Gap(16),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Choose from Gallery'),
+              onTap: () => Navigator.of(context).pop(ImageSource.gallery),
+            ),
+            ListTile(
+              leading: const Icon(Icons.camera_alt_outlined),
+              title: const Text('Take Photo'),
+              onTap: () => Navigator.of(context).pop(ImageSource.camera),
+            ),
+            const Gap(10),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Cancel'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 // ─── Billing Tab ─────────────────────────────────────────────────────────────
 
-class _BillingTab extends StatelessWidget {
+class _BillingTab extends StatefulWidget {
   const _BillingTab({
     required this.patients,
     required this.onOpenPatient,
+    this.onMarkInvoicePaid,
   });
 
   final List<Patient> patients;
   final ValueChanged<Patient> onOpenPatient;
+  final void Function(Patient patient, BillingRecord record)? onMarkInvoicePaid;
 
-  int get _pendingTotal {
-    return patients.fold<int>(
-        0, (total, patient) => total + patient.amountPending);
-  }
+  @override
+  State<_BillingTab> createState() => _BillingTabState();
+}
 
-  int get _paidTotal {
-    return patients.fold<int>(
-        0, (total, patient) => total + patient.amountPaid);
-  }
+class _BillingTabState extends State<_BillingTab> {
+  DateTime? _startDate;
+  DateTime? _endDate;
 
   List<_PatientBillingRecord> get _billingRecords {
     final records = <_PatientBillingRecord>[
-      for (final patient in patients)
+      for (final patient in widget.patients)
         for (final record in patient.billingRecords)
           _PatientBillingRecord(patient: patient, record: record),
     ];
 
-    records.sort((a, b) => b.record.paidAt.compareTo(a.record.paidAt));
+    records.sort((a, b) {
+      final visitA = DateTime.tryParse(a.record.visitAt) ??
+          DateTime.fromMillisecondsSinceEpoch(0);
+      final visitB = DateTime.tryParse(b.record.visitAt) ??
+          DateTime.fromMillisecondsSinceEpoch(0);
+      return visitB.compareTo(visitA);
+    });
     return records;
+  }
+
+  List<_PatientBillingRecord> get _filteredRecords {
+    final allRecords = _billingRecords;
+    if (_startDate == null && _endDate == null) return allRecords;
+
+    return allRecords.where((entry) {
+      final visitDate = DateTime.tryParse(entry.record.visitAt);
+      if (visitDate == null) return false;
+
+      if (_startDate != null) {
+        final start = DateTime(_startDate!.year, _startDate!.month, _startDate!.day);
+        if (visitDate.isBefore(start)) return false;
+      }
+      if (_endDate != null) {
+        final end = DateTime(_endDate!.year, _endDate!.month, _endDate!.day, 23, 59, 59);
+        if (visitDate.isAfter(end)) return false;
+      }
+
+      return true;
+    }).toList();
   }
 
   Future<void> _openInvoiceSheet(
@@ -5287,45 +7301,76 @@ class _BillingTab extends StatelessWidget {
       context: context,
       backgroundColor: Colors.transparent,
       builder: (_) => _SimpleInfoSheet(
-        title: 'Invoice',
+        title: 'Invoice Details',
         icon: Icons.receipt_long_outlined,
         message:
-            '${patient.name} paid ${_formatCurrency(record.amount)} for the session on ${_formatBillingDate(context, record.visitAt)}. Pending treatment amount is ${_formatCurrency(patient.amountPending)}.',
+            '${patient.name} ${record.isPaid ? 'paid' : 'has an unpaid invoice for'} ${_formatCurrency(record.amount)} for the session on ${_formatBillingDate(context, record.visitAt)}.\n\nDoctor: ${record.doctorName}\nInvoice ID: ${record.id}\nPaid At: ${record.paidAt.isNotEmpty ? _formatBillingDate(context, record.paidAt) : 'UNPAID'}\n\nPending treatment amount: ${_formatCurrency(patient.amountPending)}.',
         actions: [
-          SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: ElevatedButton.icon(
-              onPressed: () async {
-                await Clipboard.setData(
-                  ClipboardData(
-                    text:
-                        'Invoice: ${patient.name} | ${patient.patientId} | ${_formatBillingDate(context, record.visitAt)} | ${record.doctorName} | ${_formatCurrency(record.amount)}',
+          if (!record.isPaid && widget.onMarkInvoicePaid != null)
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: () {
+                  widget.onMarkInvoicePaid!(patient, record);
+                  Navigator.pop(context);
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppTheme.primary,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
                   ),
-                );
-                if (!context.mounted) return;
-                Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Invoice copied.')),
-                );
-              },
-              icon: const Icon(Icons.copy_rounded, size: 18),
-              label: const Text('Copy Invoice'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.primary,
-                foregroundColor: Colors.white,
+                  elevation: 0,
+                ),
+                child: Text(
+                  'Mark Paid',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: Responsive.fontSize(context, 14),
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
               ),
             ),
-          ),
         ],
       ),
     );
   }
 
+  Future<void> _openFilterSheet() async {
+    final result = await showModalBottomSheet<_BillingFilterResult>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _BillingFilterSheet(
+        initialStartDate: _startDate,
+        initialEndDate: _endDate,
+      ),
+    );
+
+    if (result != null && mounted) {
+      setState(() {
+        _startDate = result.startDate;
+        _endDate = result.endDate;
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final hPad = Responsive.pagePadding(context);
-    final billingRecords = _billingRecords;
+    final billingRecords = _filteredRecords;
+    final paidRecords =
+        billingRecords.where((entry) => entry.record.isPaid).toList();
+    final unpaidRecords =
+        billingRecords.where((entry) => !entry.record.isPaid).toList();
+    final paidTotal =
+        paidRecords.fold<int>(0, (total, entry) => total + entry.record.amount);
+    final pendingTotal = unpaidRecords.fold<int>(
+        0, (total, entry) => total + entry.record.amount);
+    final averageInvoice = billingRecords.isEmpty
+        ? 0
+        : (paidTotal / billingRecords.length).round();
+    final unpaidPatientCount =
+        unpaidRecords.map((entry) => entry.patient.id).toSet().length;
 
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 28),
@@ -5335,14 +7380,6 @@ class _BillingTab extends StatelessWidget {
           _TabHeader(
             title: 'Billing',
             icon: Icons.credit_card_rounded,
-            actionIcon: Icons.receipt_long_outlined,
-            onAction: billingRecords.isEmpty
-                ? null
-                : () => _openInvoiceSheet(
-                      context,
-                      billingRecords.first.patient,
-                      billingRecords.first.record,
-                    ),
           ).animate().fadeIn(duration: 300.ms),
           const Gap(18),
           Row(
@@ -5350,7 +7387,7 @@ class _BillingTab extends StatelessWidget {
               Expanded(
                 child: _MetricCard(
                   label: 'PAID',
-                  value: _formatCurrency(_paidTotal),
+                  value: _formatCurrency(paidTotal),
                   icon: Icons.event_note_outlined,
                 ),
               ),
@@ -5358,33 +7395,295 @@ class _BillingTab extends StatelessWidget {
               Expanded(
                 child: _MetricCard(
                   label: 'PENDING',
-                  value: _formatCurrency(_pendingTotal),
+                  value: _formatCurrency(pendingTotal),
                   icon: Icons.payments_outlined,
                 ),
               ),
             ],
           ),
+          const Gap(12),
+          Row(
+            children: [
+              Expanded(
+                child: _MetricCard(
+                  label: 'AVG INVOICE',
+                  value: _formatCurrency(averageInvoice),
+                  icon: Icons.calculate_rounded,
+                ),
+              ),
+              const Gap(12),
+              Expanded(
+                child: _MetricCard(
+                  label: 'UNPAID PATIENTS',
+                  value: unpaidPatientCount.toString(),
+                  icon: Icons.person_off_rounded,
+                ),
+              ),
+            ],
+          ),
+          const Gap(12),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              onPressed: _openFilterSheet,
+              icon: const Icon(Icons.filter_list),
+              label: const Text('Filter by Date'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.primary,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                elevation: 0,
+              ),
+            ),
+          ),
           const Gap(22),
           const _SectionLabel(title: 'Invoices By Date'),
           const Gap(10),
-          if (billingRecords.isEmpty)
+          const _SectionLabel(title: 'Unpaid Invoices'),
+          const Gap(10),
+          if (unpaidRecords.isEmpty)
             _EmptyActionCard(
               icon: Icons.receipt_long_outlined,
-              message: 'Mark scheduled sessions as paid to create invoices.',
+              message: 'No unpaid invoices found.',
             )
           else
-            ...billingRecords.take(20).map((entry) {
+            ...unpaidRecords.take(20).map((entry) {
               final patient = entry.patient;
               final record = entry.record;
               return _ActionListTile(
                 icon: Icons.receipt_long_outlined,
                 title: patient.name,
-                subtitle: _formatBillingDate(context, record.visitAt),
+                subtitle:
+                    '${_formatBillingDate(context, record.visitAt)} • UNPAID',
                 trailing: _formatCurrency(record.amount),
                 onTap: () => _openInvoiceSheet(context, patient, record),
-                onLongPress: () => onOpenPatient(patient),
+                onLongPress: () => widget.onOpenPatient(patient),
               );
             }),
+          const Gap(20),
+          const _SectionLabel(title: 'Paid Invoices'),
+          const Gap(10),
+          if (paidRecords.isEmpty)
+            _EmptyActionCard(
+              icon: Icons.receipt_long_outlined,
+              message: 'No paid invoices found.',
+            )
+          else
+            ...paidRecords.take(20).map((entry) {
+              final patient = entry.patient;
+              final record = entry.record;
+              return _ActionListTile(
+                icon: Icons.receipt_long_outlined,
+                title: patient.name,
+                subtitle:
+                    '${_formatBillingDate(context, record.visitAt)} • PAID',
+                trailing: _formatCurrency(record.amount),
+                onTap: () => _openInvoiceSheet(context, patient, record),
+                onLongPress: () => widget.onOpenPatient(patient),
+              );
+            }),
+        ],
+      ),
+    );
+  }
+}
+
+class _BillingFilterResult {
+  const _BillingFilterResult({
+    this.startDate,
+    this.endDate,
+  });
+
+  final DateTime? startDate;
+  final DateTime? endDate;
+}
+
+class _BillingFilterSheet extends StatefulWidget {
+  const _BillingFilterSheet({
+    this.initialStartDate,
+    this.initialEndDate,
+  });
+
+  final DateTime? initialStartDate;
+  final DateTime? initialEndDate;
+
+  @override
+  State<_BillingFilterSheet> createState() => _BillingFilterSheetState();
+}
+
+class _BillingFilterSheetState extends State<_BillingFilterSheet> {
+  late DateTime? _startDate = widget.initialStartDate;
+  late DateTime? _endDate = widget.initialEndDate;
+
+  Future<void> _pickStartDate() async {
+    final now = DateTime.now();
+    final selectedDate = await showDatePicker(
+      context: context,
+      initialDate: _startDate ?? now,
+      firstDate: DateTime(2020),
+      lastDate: now.add(const Duration(days: 365)),
+    );
+
+    if (selectedDate != null && mounted) {
+      setState(() => _startDate = selectedDate);
+    }
+  }
+
+  Future<void> _pickEndDate() async {
+    final now = DateTime.now();
+    final selectedDate = await showDatePicker(
+      context: context,
+      initialDate: _endDate ?? now,
+      firstDate: DateTime(2020),
+      lastDate: now.add(const Duration(days: 365)),
+    );
+
+    if (selectedDate != null && mounted) {
+      setState(() => _endDate = selectedDate);
+    }
+  }
+
+  void _clearFilter() {
+    setState(() {
+      _startDate = null;
+      _endDate = null;
+    });
+  }
+
+  void _applyFilter() {
+    Navigator.pop(context, _BillingFilterResult(
+      startDate: _startDate,
+      endDate: _endDate,
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _ActionSheetFrame(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const _SheetHandle(),
+          const Gap(16),
+          Text(
+            'Filter Invoices by Date',
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: Responsive.fontSize(context, 18),
+              fontWeight: FontWeight.w700,
+              color: AppTheme.textPrimary,
+            ),
+          ),
+          const Gap(20),
+          Text(
+            'Start Date',
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: Responsive.fontSize(context, 14),
+              fontWeight: FontWeight.w600,
+              color: AppTheme.textPrimary,
+            ),
+          ),
+          const Gap(8),
+          GestureDetector(
+            onTap: _pickStartDate,
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AppTheme.divider),
+              ),
+              child: Text(
+                _startDate != null
+                    ? DateFormat('MMM dd, yyyy').format(_startDate!)
+                    : 'Select start date',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: Responsive.fontSize(context, 14),
+                  color: _startDate != null ? AppTheme.textPrimary : AppTheme.textSecondary,
+                ),
+              ),
+            ),
+          ),
+          const Gap(16),
+          Text(
+            'End Date',
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: Responsive.fontSize(context, 14),
+              fontWeight: FontWeight.w600,
+              color: AppTheme.textPrimary,
+            ),
+          ),
+          const Gap(8),
+          GestureDetector(
+            onTap: _pickEndDate,
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AppTheme.divider),
+              ),
+              child: Text(
+                _endDate != null
+                    ? DateFormat('MMM dd, yyyy').format(_endDate!)
+                    : 'Select end date',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: Responsive.fontSize(context, 14),
+                  color: _endDate != null ? AppTheme.textPrimary : AppTheme.textSecondary,
+                ),
+              ),
+            ),
+          ),
+          const Gap(24),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: _clearFilter,
+                  style: OutlinedButton.styleFrom(
+                    side: const BorderSide(color: AppTheme.primary),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  child: Text(
+                    'Clear',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: Responsive.fontSize(context, 14),
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.primary,
+                    ),
+                  ),
+                ),
+              ),
+              const Gap(12),
+              Expanded(
+                child: ElevatedButton(
+                  onPressed: _applyFilter,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.primary,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    elevation: 0,
+                  ),
+                  child: Text(
+                    'Apply',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: Responsive.fontSize(context, 14),
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const Gap(16),
         ],
       ),
     );
@@ -5405,14 +7704,10 @@ class _TabHeader extends StatelessWidget {
   const _TabHeader({
     required this.title,
     required this.icon,
-    this.actionIcon,
-    this.onAction,
   });
 
   final String title;
   final IconData icon;
-  final IconData? actionIcon;
-  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
@@ -5436,12 +7731,6 @@ class _TabHeader extends StatelessWidget {
             color: AppTheme.textPrimary,
           ),
         ),
-        const Spacer(),
-        if (actionIcon != null)
-          IconButton(
-            onPressed: onAction,
-            icon: Icon(actionIcon, color: AppTheme.textSecondary),
-          ),
       ],
     );
   }
@@ -5552,7 +7841,6 @@ class _ActionListTile extends StatelessWidget {
     required this.trailing,
     required this.onTap,
     this.onLongPress,
-    this.onTrailingTap,
   });
 
   final IconData icon;
@@ -5561,7 +7849,6 @@ class _ActionListTile extends StatelessWidget {
   final String trailing;
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
-  final VoidCallback? onTrailingTap;
 
   @override
   Widget build(BuildContext context) {
@@ -5619,7 +7906,7 @@ class _ActionListTile extends StatelessWidget {
                 ),
                 const Gap(10),
                 InkWell(
-                  onTap: onTrailingTap,
+                  onTap: onTap,
                   borderRadius: BorderRadius.circular(10),
                   child: Container(
                     constraints: const BoxConstraints(maxWidth: 112),
@@ -5653,16 +7940,43 @@ class _ActionListTile extends StatelessWidget {
 
 // ─── Me Tab ───────────────────────────────────────────────────────────────────
 
-class _MeTab extends StatelessWidget {
+class _MeTab extends StatefulWidget {
   const _MeTab({
     required this.onLogout,
-    required this.onOpenStaff,
     required this.onBackupData,
+    required this.onImportData,
   });
 
   final VoidCallback onLogout;
-  final VoidCallback onOpenStaff;
   final Future<void> Function() onBackupData;
+  final Future<void> Function() onImportData;
+
+  @override
+  State<_MeTab> createState() => _MeTabState();
+}
+
+class _MeTabState extends State<_MeTab> {
+  String? _profilePhotoPath;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadProfilePhoto();
+  }
+
+  Future<void> _loadProfilePhoto() async {
+    final prefs = await SharedPreferences.getInstance();
+    final path = prefs.getString(_userProfilePhotoPathKey);
+    if (path == null) return;
+
+    if (!await File(path).exists()) {
+      await prefs.remove(_userProfilePhotoPathKey);
+      return;
+    }
+
+    if (!mounted) return;
+    setState(() => _profilePhotoPath = path);
+  }
 
   Future<void> _openChangePasswordSheet(BuildContext context) async {
     final changed = await showModalBottomSheet<bool>(
@@ -5687,7 +8001,9 @@ class _MeTab extends StatelessWidget {
       builder: (_) => const _EditProfileSheet(),
     );
 
-    if (updated == true && context.mounted) {
+    if (updated == true) {
+      await _loadProfilePhoto();
+      if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Profile updated.')),
       );
@@ -5710,7 +8026,7 @@ class _MeTab extends StatelessWidget {
         title: 'Help & Support',
         icon: Icons.help_outline_rounded,
         message:
-            'Contact clinic support for account access, staff permissions, patient record issues, or scheduling help.',
+            'Need help with account access, backup/import, or patient data? Contact clinic support using the options below.',
         actions: [
           _SupportActionButton(
             icon: Icons.email_outlined,
@@ -5764,22 +8080,16 @@ class _MeTab extends StatelessWidget {
             ),
             child: Column(
               children: [
-                Container(
-                  width: 72,
-                  height: 72,
-                  decoration: BoxDecoration(
-                    color: AppTheme.primary,
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppTheme.primary.withValues(alpha: 0.3),
-                        blurRadius: 16,
-                        offset: const Offset(0, 6),
-                      ),
-                    ],
-                  ),
-                  child: const Icon(Icons.person_rounded,
-                      color: Colors.white, size: 36),
+                CircleAvatar(
+                  radius: 36,
+                  backgroundColor: AppTheme.primary,
+                  backgroundImage: _profilePhotoPath != null
+                      ? FileImage(File(_profilePhotoPath!))
+                      : null,
+                  child: _profilePhotoPath == null
+                      ? const Icon(Icons.person_rounded,
+                          color: Colors.white, size: 36)
+                      : null,
                 ),
                 const Gap(14),
                 Text(
@@ -5820,17 +8130,22 @@ class _MeTab extends StatelessWidget {
                 label: 'Notifications',
                 onTap: () => _openNotificationsSheet(context),
               ),
-              _MenuItem(
-                icon: Icons.badge_outlined,
-                label: 'Staff',
-                onTap: onOpenStaff,
-              ),
             ],
           ).animate(delay: 100.ms).fadeIn(duration: 400.ms),
           const Gap(16),
           _MenuSection(
             title: 'App',
             items: [
+              _MenuItem(
+                icon: Icons.download_for_offline_outlined,
+                label: 'Backup App Data',
+                onTap: () => unawaited(widget.onBackupData()),
+              ),
+              _MenuItem(
+                icon: Icons.upload_file_outlined,
+                label: 'Import App Data',
+                onTap: () => unawaited(widget.onImportData()),
+              ),
               _MenuItem(
                 icon: Icons.help_outline_rounded,
                 label: 'Help & Support',
@@ -5841,11 +8156,6 @@ class _MeTab extends StatelessWidget {
                 label: 'About ALAF DENTAL CARE',
                 onTap: () => _openAboutSheet(context),
               ),
-              _MenuItem(
-                icon: Icons.download_for_offline_outlined,
-                label: 'Backup App Data',
-                onTap: () => unawaited(onBackupData()),
-              ),
             ],
           ).animate(delay: 160.ms).fadeIn(duration: 400.ms),
           const Gap(24),
@@ -5853,7 +8163,7 @@ class _MeTab extends StatelessWidget {
             width: double.infinity,
             height: 52,
             child: OutlinedButton.icon(
-              onPressed: onLogout,
+              onPressed: widget.onLogout,
               icon: const Icon(Icons.logout_rounded,
                   color: AppTheme.error, size: 18),
               label: Text(
@@ -5900,11 +8210,53 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
   final _nameController = TextEditingController();
   bool _isSaving = false;
   String? _errorMessage;
+  String? _profilePhotoPath;
 
   @override
   void initState() {
     super.initState();
     _nameController.text = FirebaseAuth.instance.currentUser?.displayName ?? '';
+    _loadProfilePhoto();
+  }
+
+  Future<void> _loadProfilePhoto() async {
+    final prefs = await SharedPreferences.getInstance();
+    final path = prefs.getString(_userProfilePhotoPathKey);
+    if (path == null) return;
+
+    if (!await File(path).exists()) {
+      await prefs.remove(_userProfilePhotoPathKey);
+      return;
+    }
+
+    if (!mounted) return;
+    setState(() => _profilePhotoPath = path);
+  }
+
+  Future<void> _pickProfilePhoto(ImageSource source) async {
+    try {
+      final picked = await ImagePicker().pickImage(
+        source: source,
+        imageQuality: 80,
+      );
+      if (picked == null) return;
+
+      final bytes = await picked.readAsBytes();
+      final documents = await getApplicationDocumentsDirectory();
+      final savedFile = File('${documents.path}/profile_photo.jpg');
+      await savedFile.writeAsBytes(bytes);
+
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_userProfilePhotoPathKey, savedFile.path);
+
+      if (!mounted) return;
+      setState(() => _profilePhotoPath = savedFile.path);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not update profile photo.')),
+      );
+    }
   }
 
   @override
@@ -5962,6 +8314,41 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
                 fontSize: Responsive.fontSize(context, 20),
                 fontWeight: FontWeight.w800,
                 color: AppTheme.textPrimary,
+              ),
+            ),
+            const Gap(16),
+            Center(
+              child: Column(
+                children: [
+                  CircleAvatar(
+                    radius: 38,
+                    backgroundColor: AppTheme.primary,
+                    backgroundImage: _profilePhotoPath != null
+                        ? FileImage(File(_profilePhotoPath!))
+                        : null,
+                    child: _profilePhotoPath == null
+                        ? const Icon(Icons.person_rounded,
+                            color: Colors.white, size: 36)
+                        : null,
+                  ),
+                  const Gap(12),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      TextButton.icon(
+                        onPressed: () => _pickProfilePhoto(ImageSource.camera),
+                        icon: const Icon(Icons.camera_alt_outlined),
+                        label: const Text('Camera'),
+                      ),
+                      const Gap(12),
+                      TextButton.icon(
+                        onPressed: () => _pickProfilePhoto(ImageSource.gallery),
+                        icon: const Icon(Icons.photo_library_outlined),
+                        label: const Text('Gallery'),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
             const Gap(16),
@@ -6043,6 +8430,31 @@ class _NotificationsSheetState extends State<_NotificationsSheet> {
   bool _billingAlerts = false;
 
   @override
+  void initState() {
+    super.initState();
+    _loadPreferences();
+  }
+
+  Future<void> _loadPreferences() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() {
+      _visitReminders =
+          prefs.getBool(_notificationPrefsKeyVisitReminders) ?? true;
+      _staffAlerts = prefs.getBool(_notificationPrefsKeyStaffAlerts) ?? true;
+      _billingAlerts =
+          prefs.getBool(_notificationPrefsKeyBillingAlerts) ?? false;
+    });
+  }
+
+  Future<void> _savePreferences() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_notificationPrefsKeyVisitReminders, _visitReminders);
+    await prefs.setBool(_notificationPrefsKeyStaffAlerts, _staffAlerts);
+    await prefs.setBool(_notificationPrefsKeyBillingAlerts, _billingAlerts);
+  }
+
+  @override
   Widget build(BuildContext context) {
     return _ActionSheetFrame(
       child: Column(
@@ -6071,19 +8483,28 @@ class _NotificationsSheetState extends State<_NotificationsSheet> {
           const Gap(12),
           SwitchListTile.adaptive(
             value: _visitReminders,
-            onChanged: (value) => setState(() => _visitReminders = value),
+            onChanged: (value) => setState(() {
+              _visitReminders = value;
+              _savePreferences();
+            }),
             title: const Text('Visit reminders'),
             secondary: const Icon(Icons.event_available_outlined),
           ),
           SwitchListTile.adaptive(
             value: _staffAlerts,
-            onChanged: (value) => setState(() => _staffAlerts = value),
+            onChanged: (value) => setState(() {
+              _staffAlerts = value;
+              _savePreferences();
+            }),
             title: const Text('Staff availability alerts'),
             secondary: const Icon(Icons.badge_outlined),
           ),
           SwitchListTile.adaptive(
             value: _billingAlerts,
-            onChanged: (value) => setState(() => _billingAlerts = value),
+            onChanged: (value) => setState(() {
+              _billingAlerts = value;
+              _savePreferences();
+            }),
             title: const Text('Billing draft alerts'),
             secondary: const Icon(Icons.receipt_long_outlined),
           ),
@@ -6894,10 +9315,12 @@ class _AddStaffSheetState extends State<_AddStaffSheet> {
     return _staffAvailabilityLatestMinutes;
   }
 
-  String _formatMinutes24Hour(int minutes) {
-    final hour = (minutes ~/ 60).toString().padLeft(2, '0');
-    final minute = (minutes % 60).toString().padLeft(2, '0');
-    return '$hour:$minute';
+  String _formatMinutes12Hour(int minutes) {
+    final hour = minutes ~/ 60;
+    final minute = minutes % 60;
+    final suffix = hour >= 12 ? 'PM' : 'AM';
+    final displayHour = hour % 12 == 0 ? 12 : hour % 12;
+    return '$displayHour:${minute.toString().padLeft(2, '0')} $suffix';
   }
 
   String _formatUnavailablePeriod(
@@ -7066,14 +9489,16 @@ class _AddStaffSheetState extends State<_AddStaffSheet> {
                     ),
                   ),
                   const Gap(12),
-                  DropdownButtonFormField<String>(
-                    initialValue: _role,
+                  SearchableDropdown<String>(
+                    value: _role,
                     items: _roles.map((role) {
                       return DropdownMenuItem(
                         value: role,
                         child: Text(role),
                       );
                     }).toList(),
+                    hintText: 'Select role',
+                    searchHintText: 'Search role',
                     onChanged: (role) {
                       if (role != null) setState(() => _role = role);
                     },
@@ -7143,14 +9568,16 @@ class _AddStaffSheetState extends State<_AddStaffSheet> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Expanded(
-                          child: DropdownButtonFormField<int>(
-                            initialValue: _availableStartMinutes,
+                          child: SearchableDropdown<int>(
+                            value: _availableStartMinutes,
                             items: _availabilityStartTimeOptions.map((minutes) {
                               return DropdownMenuItem(
                                 value: minutes,
-                                child: Text(_formatMinutes24Hour(minutes)),
+                                child: Text(_formatMinutes12Hour(minutes)),
                               );
                             }).toList(),
+                            hintText: 'Select start time',
+                            searchHintText: 'Search start time',
                             onChanged: (minutes) {
                               if (minutes == null) return;
                               setState(() {
@@ -7169,15 +9596,17 @@ class _AddStaffSheetState extends State<_AddStaffSheet> {
                         ),
                         const Gap(12),
                         Expanded(
-                          child: DropdownButtonFormField<int>(
+                          child: SearchableDropdown<int>(
                             key: ValueKey(_availableStartMinutes),
-                            initialValue: _availableEndMinutes,
+                            value: _availableEndMinutes,
                             items: _availabilityEndTimeOptions.map((minutes) {
                               return DropdownMenuItem(
                                 value: minutes,
-                                child: Text(_formatMinutes24Hour(minutes)),
+                                child: Text(_formatMinutes12Hour(minutes)),
                               );
                             }).toList(),
+                            hintText: 'Select end time',
+                            searchHintText: 'Search end time',
                             onChanged: (minutes) {
                               if (minutes != null) {
                                 setState(() => _availableEndMinutes = minutes);
