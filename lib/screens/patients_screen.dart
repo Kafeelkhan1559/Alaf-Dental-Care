@@ -21,6 +21,9 @@ import 'package:url_launcher/url_launcher.dart';
 import '../theme/app_theme.dart';
 import '../utils/responsive.dart';
 import '../widgets/dental_logo.dart';
+import '../models/patient.dart';
+import '../models/consent_form.dart';
+import 'consent_forms_screen.dart';
 
 const String _userProfilePhotoPathKey = 'user_profile_photo_path';
 const String _notificationPrefsKeyVisitReminders =
@@ -32,1026 +35,6 @@ const MethodChannel _backupMethodChannel =
     MethodChannel('com.alafdental/backup');
 
 // ─── Model ────────────────────────────────────────────────────────────────────
-
-class Patient {
-  const Patient({
-    required this.id,
-    required this.name,
-    required this.age,
-    required this.gender,
-    required this.patientId,
-    required this.nextVisit,
-    required this.phone,
-    this.nextVisitAt,
-    this.nextVisitId = '',
-    this.assignedDoctor = '',
-    this.diagnoses = const [],
-    this.treatments = const [],
-    this.currentMedications = '',
-    this.socialHistory = '',
-    this.finalizedTreatmentAmount = 0,
-    this.nextVisitAmount = 0,
-    this.billingRecords = const [],
-    this.timelineEntries = const [],
-    this.toothRecords = const [],
-    this.caseMedia = const [],
-    this.prescriptions = const [],
-    this.estimateNotes = '',
-    this.consentForms = const [],
-    this.consentSignature = '',
-    this.isLinked = false,
-    this.isOnline = false,
-    this.avatarUrl,
-    this.recurringAppointments = const [],
-    this.waitlistEntries = const [],
-    this.remindersEnabled = true,
-  });
-
-  final String id;
-  final String name;
-  final int age;
-  final String gender;
-  final String patientId;
-  final String nextVisit;
-  final String phone;
-  final String? nextVisitAt;
-  final String nextVisitId;
-  final String assignedDoctor;
-  final List<String> diagnoses;
-  final List<String> treatments;
-  final String currentMedications;
-  final String socialHistory;
-  final int finalizedTreatmentAmount;
-  final int nextVisitAmount;
-  final List<BillingRecord> billingRecords;
-  final List<TreatmentTimelineEntry> timelineEntries;
-  final List<ToothRecord> toothRecords;
-  final List<CaseMedia> caseMedia;
-  final List<PrescriptionItem> prescriptions;
-  final String estimateNotes;
-  final List<String> consentForms;
-  final String consentSignature;
-  final bool isLinked;
-  final bool isOnline;
-  final String? avatarUrl;
-  final List<RecurringAppointment> recurringAppointments;
-  final List<WaitlistEntry> waitlistEntries;
-  final bool remindersEnabled;
-
-  String get searchableText => '$name $patientId $assignedDoctor'.toLowerCase();
-
-  DateTime? get visitDateTime {
-    final value = nextVisitAt;
-    if (value == null || value.isEmpty) return null;
-    return DateTime.tryParse(value);
-  }
-
-  int get amountPaid {
-    return billingRecords.fold<int>(
-        0,
-        (total, record) =>
-            total + (record.paidAt.isNotEmpty ? record.amount : 0));
-  }
-
-  int get amountPending {
-    final pending = finalizedTreatmentAmount - amountPaid;
-    return pending < 0 ? 0 : pending;
-  }
-
-  int get unpaidInvoiceAmount {
-    return billingRecords.fold<int>(
-      0,
-      (total, record) => total + (record.paidAt.isEmpty ? record.amount : 0),
-    );
-  }
-
-  factory Patient.fromJson(Map<String, dynamic> json) {
-    return Patient(
-      id: json['id'] as String? ?? '',
-      name: json['name'] as String? ?? '',
-      age: _intFromJson(json['age']) ?? 0,
-      gender: json['gender'] as String? ?? '',
-      patientId: json['patientId'] as String? ?? '',
-      nextVisit: json['nextVisit'] as String? ?? '',
-      phone: json['phone'] as String? ?? '',
-      nextVisitAt: json['nextVisitAt'] as String?,
-      nextVisitId: json['nextVisitId'] as String? ?? '',
-      assignedDoctor: json['assignedDoctor'] as String? ?? '',
-      diagnoses: (json['diagnoses'] as List<dynamic>? ?? [])
-          .map((item) => item.toString())
-          .toList(),
-      treatments: (json['treatments'] as List<dynamic>? ?? [])
-          .map((item) => item.toString())
-          .toList(),
-      currentMedications: json['currentMedications'] as String? ?? '',
-      socialHistory: json['socialHistory'] as String? ?? '',
-      finalizedTreatmentAmount:
-          _intFromJson(json['finalizedTreatmentAmount']) ?? 0,
-      nextVisitAmount: _intFromJson(json['nextVisitAmount']) ?? 0,
-      billingRecords: (json['billingRecords'] as List<dynamic>? ?? [])
-          .whereType<Map<String, dynamic>>()
-          .map(BillingRecord.fromJson)
-          .where((record) => record.id.isNotEmpty)
-          .toList(),
-      timelineEntries: (json['timelineEntries'] as List<dynamic>? ?? [])
-          .whereType<Map<String, dynamic>>()
-          .map(TreatmentTimelineEntry.fromJson)
-          .where((entry) => entry.id.isNotEmpty)
-          .toList(),
-      toothRecords: (json['toothRecords'] as List<dynamic>? ?? [])
-          .whereType<Map<String, dynamic>>()
-          .map(ToothRecord.fromJson)
-          .where((record) => record.toothNumber.isNotEmpty)
-          .toList(),
-      caseMedia: (json['caseMedia'] as List<dynamic>? ?? [])
-          .whereType<Map<String, dynamic>>()
-          .map(CaseMedia.fromJson)
-          .where((media) => media.url.isNotEmpty)
-          .toList(),
-      prescriptions: (json['prescriptions'] as List<dynamic>? ?? [])
-          .whereType<Map<String, dynamic>>()
-          .map(PrescriptionItem.fromJson)
-          .where((item) => item.medicine.isNotEmpty)
-          .toList(),
-      estimateNotes: json['estimateNotes'] as String? ?? '',
-      consentForms: (json['consentForms'] as List<dynamic>? ?? [])
-          .map((item) => item.toString())
-          .toList(),
-      consentSignature: json['consentSignature'] as String? ?? '',
-      isLinked: json['isLinked'] as bool? ?? false,
-      isOnline: json['isOnline'] as bool? ?? false,
-      avatarUrl: json['avatarUrl'] as String?,
-      recurringAppointments:
-          (json['recurringAppointments'] as List<dynamic>? ?? [])
-              .whereType<Map<String, dynamic>>()
-              .map(RecurringAppointment.fromJson)
-              .where((appointment) => appointment.id.isNotEmpty)
-              .toList(),
-      waitlistEntries: (json['waitlistEntries'] as List<dynamic>? ?? [])
-          .whereType<Map<String, dynamic>>()
-          .map(WaitlistEntry.fromJson)
-          .where((entry) => entry.id.isNotEmpty)
-          .toList(),
-      remindersEnabled: json['remindersEnabled'] as bool? ?? true,
-    );
-  }
-
-  Map<String, dynamic> toJson() {
-    return {
-      'id': id,
-      'name': name,
-      'age': age,
-      'gender': gender,
-      'patientId': patientId,
-      'nextVisit': nextVisit,
-      'phone': phone,
-      'nextVisitAt': nextVisitAt,
-      'nextVisitId': nextVisitId,
-      'assignedDoctor': assignedDoctor,
-      'diagnoses': diagnoses,
-      'treatments': treatments,
-      'currentMedications': currentMedications,
-      'socialHistory': socialHistory,
-      'finalizedTreatmentAmount': finalizedTreatmentAmount,
-      'nextVisitAmount': nextVisitAmount,
-      'billingRecords':
-          billingRecords.map((record) => record.toJson()).toList(),
-      'timelineEntries':
-          timelineEntries.map((entry) => entry.toJson()).toList(),
-      'toothRecords': toothRecords.map((record) => record.toJson()).toList(),
-      'caseMedia': caseMedia.map((media) => media.toJson()).toList(),
-      'prescriptions': prescriptions.map((item) => item.toJson()).toList(),
-      'estimateNotes': estimateNotes,
-      'consentForms': consentForms,
-      'consentSignature': consentSignature,
-      'isLinked': isLinked,
-      'isOnline': isOnline,
-      'avatarUrl': avatarUrl,
-      'recurringAppointments': recurringAppointments
-          .map((appointment) => appointment.toJson())
-          .toList(),
-      'waitlistEntries':
-          waitlistEntries.map((entry) => entry.toJson()).toList(),
-      'remindersEnabled': remindersEnabled,
-    };
-  }
-
-  Patient copyWith({
-    String? id,
-    String? name,
-    int? age,
-    String? gender,
-    String? patientId,
-    String? nextVisit,
-    String? phone,
-    String? nextVisitAt,
-    String? nextVisitId,
-    String? assignedDoctor,
-    List<String>? diagnoses,
-    List<String>? treatments,
-    String? currentMedications,
-    String? socialHistory,
-    int? finalizedTreatmentAmount,
-    int? nextVisitAmount,
-    List<BillingRecord>? billingRecords,
-    List<TreatmentTimelineEntry>? timelineEntries,
-    List<ToothRecord>? toothRecords,
-    List<CaseMedia>? caseMedia,
-    List<PrescriptionItem>? prescriptions,
-    String? estimateNotes,
-    List<String>? consentForms,
-    String? consentSignature,
-    bool? isLinked,
-    bool? isOnline,
-    String? avatarUrl,
-    List<RecurringAppointment>? recurringAppointments,
-    List<WaitlistEntry>? waitlistEntries,
-    bool? remindersEnabled,
-    bool clearNextVisitAt = false,
-    bool clearNextVisitId = false,
-  }) {
-    return Patient(
-      id: id ?? this.id,
-      name: name ?? this.name,
-      age: age ?? this.age,
-      gender: gender ?? this.gender,
-      patientId: patientId ?? this.patientId,
-      nextVisit: nextVisit ?? this.nextVisit,
-      phone: phone ?? this.phone,
-      nextVisitAt: clearNextVisitAt ? null : nextVisitAt ?? this.nextVisitAt,
-      nextVisitId: clearNextVisitId ? '' : nextVisitId ?? this.nextVisitId,
-      assignedDoctor: assignedDoctor ?? this.assignedDoctor,
-      diagnoses: diagnoses ?? this.diagnoses,
-      treatments: treatments ?? this.treatments,
-      currentMedications: currentMedications ?? this.currentMedications,
-      socialHistory: socialHistory ?? this.socialHistory,
-      finalizedTreatmentAmount:
-          finalizedTreatmentAmount ?? this.finalizedTreatmentAmount,
-      nextVisitAmount: nextVisitAmount ?? this.nextVisitAmount,
-      billingRecords: billingRecords ?? this.billingRecords,
-      timelineEntries: timelineEntries ?? this.timelineEntries,
-      toothRecords: toothRecords ?? this.toothRecords,
-      caseMedia: caseMedia ?? this.caseMedia,
-      prescriptions: prescriptions ?? this.prescriptions,
-      estimateNotes: estimateNotes ?? this.estimateNotes,
-      consentForms: consentForms ?? this.consentForms,
-      consentSignature: consentSignature ?? this.consentSignature,
-      isLinked: isLinked ?? this.isLinked,
-      isOnline: isOnline ?? this.isOnline,
-      avatarUrl: avatarUrl ?? this.avatarUrl,
-      recurringAppointments:
-          recurringAppointments ?? this.recurringAppointments,
-      waitlistEntries: waitlistEntries ?? this.waitlistEntries,
-      remindersEnabled: remindersEnabled ?? this.remindersEnabled,
-    );
-  }
-}
-
-class BillingRecord {
-  const BillingRecord({
-    required this.id,
-    required this.patientId,
-    required this.patientName,
-    required this.visitAt,
-    required this.paidAt,
-    required this.doctorName,
-    required this.amount,
-    this.completedAt = '',
-  });
-
-  final String id;
-  final String patientId;
-  final String patientName;
-  final String visitAt;
-  final String paidAt;
-  final String doctorName;
-  final int amount;
-  final String completedAt;
-
-  bool get isPaid => paidAt.isNotEmpty;
-  bool get isCompleted => completedAt.isNotEmpty;
-
-  BillingRecord copyWith({
-    String? id,
-    String? patientId,
-    String? patientName,
-    String? visitAt,
-    String? paidAt,
-    String? doctorName,
-    int? amount,
-    String? completedAt,
-  }) {
-    return BillingRecord(
-      id: id ?? this.id,
-      patientId: patientId ?? this.patientId,
-      patientName: patientName ?? this.patientName,
-      visitAt: visitAt ?? this.visitAt,
-      paidAt: paidAt ?? this.paidAt,
-      doctorName: doctorName ?? this.doctorName,
-      amount: amount ?? this.amount,
-      completedAt: completedAt ?? this.completedAt,
-    );
-  }
-
-  factory BillingRecord.fromJson(Map<String, dynamic> json) {
-    return BillingRecord(
-      id: json['id'] as String? ?? '',
-      patientId: json['patientId'] as String? ?? '',
-      patientName: json['patientName'] as String? ?? '',
-      visitAt: json['visitAt'] as String? ?? '',
-      paidAt: json['paidAt'] as String? ?? '',
-      doctorName: json['doctorName'] as String? ?? '',
-      amount: _intFromJson(json['amount']) ?? 0,
-      completedAt: json['completedAt'] as String? ?? '',
-    );
-  }
-
-  Map<String, dynamic> toJson() {
-    return {
-      'id': id,
-      'patientId': patientId,
-      'patientName': patientName,
-      'visitAt': visitAt,
-      'paidAt': paidAt,
-      'doctorName': doctorName,
-      'amount': amount,
-      'completedAt': completedAt,
-    };
-  }
-}
-
-class TreatmentTimelineEntry {
-  const TreatmentTimelineEntry({
-    required this.id,
-    required this.date,
-    required this.title,
-    required this.notes,
-    required this.amount,
-    required this.followUpReason,
-  });
-
-  final String id;
-  final String date;
-  final String title;
-  final String notes;
-  final int amount;
-  final String followUpReason;
-
-  factory TreatmentTimelineEntry.fromJson(Map<String, dynamic> json) {
-    return TreatmentTimelineEntry(
-      id: json['id'] as String? ?? '',
-      date: json['date'] as String? ?? '',
-      title: json['title'] as String? ?? '',
-      notes: json['notes'] as String? ?? '',
-      amount: _intFromJson(json['amount']) ?? 0,
-      followUpReason: json['followUpReason'] as String? ?? '',
-    );
-  }
-
-  Map<String, dynamic> toJson() {
-    return {
-      'id': id,
-      'date': date,
-      'title': title,
-      'notes': notes,
-      'amount': amount,
-      'followUpReason': followUpReason,
-    };
-  }
-}
-
-class ToothRecord {
-  const ToothRecord({
-    required this.toothNumber,
-    required this.status,
-    required this.treatment,
-  });
-
-  final String toothNumber;
-  final String status;
-  final String treatment;
-
-  factory ToothRecord.fromJson(Map<String, dynamic> json) {
-    return ToothRecord(
-      toothNumber: json['toothNumber'] as String? ?? '',
-      status: json['status'] as String? ?? '',
-      treatment: json['treatment'] as String? ?? '',
-    );
-  }
-
-  Map<String, dynamic> toJson() {
-    return {
-      'toothNumber': toothNumber,
-      'status': status,
-      'treatment': treatment,
-    };
-  }
-}
-
-class CaseMedia {
-  const CaseMedia({
-    required this.label,
-    required this.url,
-    required this.kind,
-  });
-
-  final String label;
-  final String url;
-  final String kind;
-
-  factory CaseMedia.fromJson(Map<String, dynamic> json) {
-    return CaseMedia(
-      label: json['label'] as String? ?? '',
-      url: json['url'] as String? ?? '',
-      kind: json['kind'] as String? ?? 'Image',
-    );
-  }
-
-  Map<String, dynamic> toJson() {
-    return {
-      'label': label,
-      'url': url,
-      'kind': kind,
-    };
-  }
-}
-
-class PrescriptionItem {
-  const PrescriptionItem({
-    required this.medicine,
-    required this.dose,
-    required this.instructions,
-  });
-
-  final String medicine;
-  final String dose;
-  final String instructions;
-
-  factory PrescriptionItem.fromJson(Map<String, dynamic> json) {
-    return PrescriptionItem(
-      medicine: json['medicine'] as String? ?? '',
-      dose: json['dose'] as String? ?? '',
-      instructions: json['instructions'] as String? ?? '',
-    );
-  }
-
-  Map<String, dynamic> toJson() {
-    return {
-      'medicine': medicine,
-      'dose': dose,
-      'instructions': instructions,
-    };
-  }
-}
-
-int? _intFromJson(dynamic value) {
-  if (value is int) return value;
-  if (value is num) return value.round();
-  if (value is String) return int.tryParse(value.trim());
-  return null;
-}
-
-int? _availabilityMinutesFromJson(dynamic value) {
-  final minutes = _intFromJson(value);
-  if (minutes == null) return null;
-  if (minutes < _staffAvailabilityEarliestMinutes ||
-      minutes > _staffAvailabilityLatestMinutes) {
-    return null;
-  }
-  return minutes;
-}
-
-class UnavailablePeriod {
-  const UnavailablePeriod({
-    required this.startsAt,
-    required this.endsAt,
-  });
-
-  final DateTime startsAt;
-  final DateTime endsAt;
-
-  bool overlaps(DateTime slotStart, DateTime slotEnd) {
-    if (!endsAt.isAfter(startsAt)) return false;
-
-    final periodStartDate = _dateOnly(startsAt);
-    final periodEndDate = _dateOnly(endsAt);
-
-    if (_dateKey(periodStartDate) != _dateKey(periodEndDate)) {
-      final slotDate = _dateOnly(slotStart);
-      if (slotDate.isBefore(periodStartDate) ||
-          slotDate.isAfter(periodEndDate)) {
-        return false;
-      }
-
-      final periodStartMinutes = startsAt.hour * 60 + startsAt.minute;
-      final periodEndMinutes = endsAt.hour * 60 + endsAt.minute;
-      final slotStartMinutes = slotStart.hour * 60 + slotStart.minute;
-      final slotEndMinutes = slotEnd.hour * 60 + slotEnd.minute;
-
-      if (periodStartMinutes == periodEndMinutes) return false;
-
-      if (periodStartMinutes < periodEndMinutes) {
-        return slotStartMinutes < periodEndMinutes &&
-            slotEndMinutes > periodStartMinutes;
-      }
-
-      return slotStartMinutes < periodEndMinutes ||
-          slotEndMinutes > periodStartMinutes;
-    }
-
-    return slotStart.isBefore(endsAt) && slotEnd.isAfter(startsAt);
-  }
-
-  factory UnavailablePeriod.fromJson(Map<String, dynamic> json) {
-    final startsAt = DateTime.tryParse(json['startsAt'] as String? ?? '');
-    final endsAt = DateTime.tryParse(json['endsAt'] as String? ?? '');
-
-    return UnavailablePeriod(
-      startsAt: startsAt ?? DateTime.now(),
-      endsAt:
-          endsAt ?? startsAt?.add(const Duration(hours: 1)) ?? DateTime.now(),
-    );
-  }
-
-  Map<String, dynamic> toJson() {
-    return {
-      'startsAt': startsAt.toIso8601String(),
-      'endsAt': endsAt.toIso8601String(),
-    };
-  }
-}
-
-class StaffMember {
-  const StaffMember({
-    required this.id,
-    required this.name,
-    required this.role,
-    required this.phone,
-    required this.specialization,
-    this.availableWeekdays = _defaultAvailableWeekdays,
-    this.availableStartMinutes = _defaultAvailabilityStartMinutes,
-    this.availableEndMinutes = _defaultAvailabilityEndMinutes,
-    this.unavailablePeriods = const [],
-  });
-
-  final String id;
-  final String name;
-  final String role;
-  final String phone;
-  final String specialization;
-  final List<int> availableWeekdays;
-  final int availableStartMinutes;
-  final int availableEndMinutes;
-  final List<UnavailablePeriod> unavailablePeriods;
-
-  bool get isDoctor => role.toLowerCase() == 'doctor';
-
-  bool isAvailableFor(DateTime date, TimeOfDay slot) {
-    if (!isDoctor) return false;
-    final slotMinutes = _minutesFromTime(slot);
-    final slotEndMinutes = slotMinutes + _clinicSlotDurationMinutes;
-    final slotStart = _combineDateAndTime(date, slot);
-    final slotEnd =
-        slotStart.add(const Duration(minutes: _clinicSlotDurationMinutes));
-    final blocked =
-        unavailablePeriods.any((period) => period.overlaps(slotStart, slotEnd));
-
-    return !blocked &&
-        availableWeekdays.contains(date.weekday) &&
-        slotMinutes >= availableStartMinutes &&
-        slotEndMinutes <= availableEndMinutes;
-  }
-
-  factory StaffMember.fromJson(Map<String, dynamic> json) {
-    var availableStartMinutes =
-        _availabilityMinutesFromJson(json['availableStartMinutes']) ??
-            _defaultAvailabilityStartMinutes;
-    var availableEndMinutes =
-        _availabilityMinutesFromJson(json['availableEndMinutes']) ??
-            _defaultAvailabilityEndMinutes;
-
-    if (availableEndMinutes <= availableStartMinutes) {
-      availableStartMinutes = _defaultAvailabilityStartMinutes;
-      availableEndMinutes = _defaultAvailabilityEndMinutes;
-    }
-
-    return StaffMember(
-      id: json['id'] as String? ?? '',
-      name: json['name'] as String? ?? '',
-      role: json['role'] as String? ?? '',
-      phone: json['phone'] as String? ?? '',
-      specialization: json['specialization'] as String? ?? '',
-      availableWeekdays: (json['availableWeekdays'] as List<dynamic>? ?? [])
-          .map((item) => int.tryParse(item.toString()))
-          .whereType<int>()
-          .where((day) => day >= DateTime.monday && day <= DateTime.sunday)
-          .toList()
-          .ifEmpty(_defaultAvailableWeekdays),
-      availableStartMinutes: availableStartMinutes,
-      availableEndMinutes: availableEndMinutes,
-      unavailablePeriods: (json['unavailablePeriods'] as List<dynamic>? ?? [])
-          .whereType<Map<String, dynamic>>()
-          .map(UnavailablePeriod.fromJson)
-          .where((period) => period.endsAt.isAfter(period.startsAt))
-          .toList(),
-    );
-  }
-
-  Map<String, dynamic> toJson() {
-    return {
-      'id': id,
-      'name': name,
-      'role': role,
-      'phone': phone,
-      'specialization': specialization,
-      'availableWeekdays': availableWeekdays,
-      'availableStartMinutes': availableStartMinutes,
-      'availableEndMinutes': availableEndMinutes,
-      'unavailablePeriods':
-          unavailablePeriods.map((period) => period.toJson()).toList(),
-    };
-  }
-
-  StaffMember copyWith({
-    String? id,
-    String? name,
-    String? role,
-    String? phone,
-    String? specialization,
-    List<int>? availableWeekdays,
-    int? availableStartMinutes,
-    int? availableEndMinutes,
-    List<UnavailablePeriod>? unavailablePeriods,
-  }) {
-    return StaffMember(
-      id: id ?? this.id,
-      name: name ?? this.name,
-      role: role ?? this.role,
-      phone: phone ?? this.phone,
-      specialization: specialization ?? this.specialization,
-      availableWeekdays: availableWeekdays ?? this.availableWeekdays,
-      availableStartMinutes:
-          availableStartMinutes ?? this.availableStartMinutes,
-      availableEndMinutes: availableEndMinutes ?? this.availableEndMinutes,
-      unavailablePeriods: unavailablePeriods ?? this.unavailablePeriods,
-    );
-  }
-}
-
-extension _ListDefaults<T> on List<T> {
-  List<T> ifEmpty(List<T> fallback) => isEmpty ? List<T>.of(fallback) : this;
-}
-
-// ─── Appointment Templates ───────────────────────────────────────────────────
-
-class AppointmentTemplate {
-  const AppointmentTemplate({
-    required this.id,
-    required this.name,
-    required this.description,
-    required this.durationMinutes,
-    required this.defaultAmount,
-    required this.category,
-    required this.color,
-  });
-
-  final String id;
-  final String name;
-  final String description;
-  final int durationMinutes;
-  final int defaultAmount;
-  final String category;
-  final Color color;
-
-  static const List<AppointmentTemplate> defaults = [
-    AppointmentTemplate(
-      id: 'consultation',
-      name: 'Initial Consultation',
-      description: 'First visit assessment and treatment planning',
-      durationMinutes: 60,
-      defaultAmount: 500,
-      category: 'Consultation',
-      color: Color(0xFF2196F3),
-    ),
-    AppointmentTemplate(
-      id: 'cleaning',
-      name: 'Dental Cleaning',
-      description: 'Professional teeth cleaning and polishing',
-      durationMinutes: 45,
-      defaultAmount: 800,
-      category: 'Preventive',
-      color: Color(0xFF4CAF50),
-    ),
-    AppointmentTemplate(
-      id: 'filling',
-      name: 'Tooth Filling',
-      description: 'Composite or amalgam filling for cavities',
-      durationMinutes: 60,
-      defaultAmount: 1500,
-      category: 'Restorative',
-      color: Color(0xFFFF9800),
-    ),
-    AppointmentTemplate(
-      id: 'extraction',
-      name: 'Tooth Extraction',
-      description: 'Simple or surgical tooth removal',
-      durationMinutes: 45,
-      defaultAmount: 1200,
-      category: 'Surgical',
-      color: Color(0xFFF44336),
-    ),
-    AppointmentTemplate(
-      id: 'root-canal',
-      name: 'Root Canal Treatment',
-      description: 'Endodontic treatment for infected tooth',
-      durationMinutes: 90,
-      defaultAmount: 3000,
-      category: 'Endodontic',
-      color: Color(0xFF9C27B0),
-    ),
-    AppointmentTemplate(
-      id: 'crown',
-      name: 'Dental Crown',
-      description: 'Crown preparation and placement',
-      durationMinutes: 120,
-      defaultAmount: 2500,
-      category: 'Restorative',
-      color: Color(0xFF795548),
-    ),
-    AppointmentTemplate(
-      id: 'whitening',
-      name: 'Teeth Whitening',
-      description: 'Professional teeth whitening treatment',
-      durationMinutes: 60,
-      defaultAmount: 2000,
-      category: 'Cosmetic',
-      color: Color(0xFFFFC107),
-    ),
-    AppointmentTemplate(
-      id: 'ortho-consult',
-      name: 'Orthodontic Consultation',
-      description: 'Braces or aligner consultation',
-      durationMinutes: 45,
-      defaultAmount: 300,
-      category: 'Orthodontic',
-      color: Color(0xFF00BCD4),
-    ),
-  ];
-}
-
-// ─── Recurring Appointments ──────────────────────────────────────────────────
-
-class RecurringAppointment {
-  const RecurringAppointment({
-    required this.id,
-    required this.patientId,
-    required this.patientName,
-    required this.doctorName,
-    required this.templateId,
-    required this.startDate,
-    required this.frequency,
-    required this.interval,
-    required this.endDate,
-    required this.amount,
-    required this.notes,
-    this.generatedVisits = const [],
-  });
-
-  final String id;
-  final String patientId;
-  final String patientName;
-  final String doctorName;
-  final String templateId;
-  final DateTime startDate;
-  final RecurringFrequency frequency;
-  final int interval;
-  final DateTime? endDate;
-  final int amount;
-  final String notes;
-  final List<String> generatedVisits; // IDs of generated visits
-
-  bool get isActive => endDate == null || endDate!.isAfter(DateTime.now());
-
-  DateTime? getNextOccurrence() {
-    if (!isActive) return null;
-
-    final now = DateTime.now();
-    DateTime current = startDate;
-
-    while (current.isBefore(now) || current.isAtSameMomentAs(now)) {
-      current = _addInterval(current);
-      if (endDate != null && current.isAfter(endDate!)) return null;
-    }
-
-    return current;
-  }
-
-  DateTime _addInterval(DateTime date) {
-    switch (frequency) {
-      case RecurringFrequency.daily:
-        return date.add(Duration(days: interval));
-      case RecurringFrequency.weekly:
-        return date.add(Duration(days: interval * 7));
-      case RecurringFrequency.monthly:
-        return DateTime(date.year, date.month + interval, date.day);
-      case RecurringFrequency.yearly:
-        return DateTime(date.year + interval, date.month, date.day);
-    }
-  }
-
-  factory RecurringAppointment.fromJson(Map<String, dynamic> json) {
-    return RecurringAppointment(
-      id: json['id'] as String? ?? '',
-      patientId: json['patientId'] as String? ?? '',
-      patientName: json['patientName'] as String? ?? '',
-      doctorName: json['doctorName'] as String? ?? '',
-      templateId: json['templateId'] as String? ?? '',
-      startDate: DateTime.parse(json['startDate'] as String? ?? ''),
-      frequency: RecurringFrequency.values[json['frequency'] as int? ?? 0],
-      interval: json['interval'] as int? ?? 1,
-      endDate: json['endDate'] != null ? DateTime.parse(json['endDate']) : null,
-      amount: json['amount'] as int? ?? 0,
-      notes: json['notes'] as String? ?? '',
-      generatedVisits: (json['generatedVisits'] as List<dynamic>? ?? [])
-          .map((e) => e.toString())
-          .toList(),
-    );
-  }
-
-  Map<String, dynamic> toJson() {
-    return {
-      'id': id,
-      'patientId': patientId,
-      'patientName': patientName,
-      'doctorName': doctorName,
-      'templateId': templateId,
-      'startDate': startDate.toIso8601String(),
-      'frequency': frequency.index,
-      'interval': interval,
-      'endDate': endDate?.toIso8601String(),
-      'amount': amount,
-      'notes': notes,
-      'generatedVisits': generatedVisits,
-    };
-  }
-}
-
-enum RecurringFrequency {
-  daily('Daily'),
-  weekly('Weekly'),
-  monthly('Monthly'),
-  yearly('Yearly');
-
-  const RecurringFrequency(this.displayName);
-  final String displayName;
-}
-
-// ─── Waitlist Management ─────────────────────────────────────────────────────
-
-class WaitlistEntry {
-  const WaitlistEntry({
-    required this.id,
-    required this.patientId,
-    required this.patientName,
-    required this.doctorName,
-    required this.preferredDate,
-    required this.preferredSlot,
-    required this.templateId,
-    required this.notes,
-    required this.addedAt,
-    this.notifiedAt,
-  });
-
-  final String id;
-  final String patientId;
-  final String patientName;
-  final String doctorName;
-  final DateTime preferredDate;
-  final TimeOfDay preferredSlot;
-  final String templateId;
-  final String notes;
-  final DateTime addedAt;
-  final DateTime? notifiedAt;
-
-  bool get isNotified => notifiedAt != null;
-
-  factory WaitlistEntry.fromJson(Map<String, dynamic> json) {
-    return WaitlistEntry(
-      id: json['id'] as String? ?? '',
-      patientId: json['patientId'] as String? ?? '',
-      patientName: json['patientName'] as String? ?? '',
-      doctorName: json['doctorName'] as String? ?? '',
-      preferredDate: DateTime.parse(json['preferredDate'] as String? ?? ''),
-      preferredSlot: TimeOfDay(
-        hour: json['preferredSlotHour'] as int? ?? 9,
-        minute: json['preferredSlotMinute'] as int? ?? 0,
-      ),
-      templateId: json['templateId'] as String? ?? '',
-      notes: json['notes'] as String? ?? '',
-      addedAt: DateTime.parse(json['addedAt'] as String? ?? ''),
-      notifiedAt: json['notifiedAt'] != null
-          ? DateTime.parse(json['notifiedAt'])
-          : null,
-    );
-  }
-
-  Map<String, dynamic> toJson() {
-    return {
-      'id': id,
-      'patientId': patientId,
-      'patientName': patientName,
-      'doctorName': doctorName,
-      'preferredDate': preferredDate.toIso8601String(),
-      'preferredSlotHour': preferredSlot.hour,
-      'preferredSlotMinute': preferredSlot.minute,
-      'templateId': templateId,
-      'notes': notes,
-      'addedAt': addedAt.toIso8601String(),
-      'notifiedAt': notifiedAt?.toIso8601String(),
-    };
-  }
-}
-
-// ─── Reminder System ─────────────────────────────────────────────────────────
-
-class AppointmentReminder {
-  const AppointmentReminder({
-    required this.id,
-    required this.patientId,
-    required this.patientName,
-    required this.patientPhone,
-    required this.visitAt,
-    required this.doctorName,
-    required this.reminderType,
-    required this.scheduledFor,
-    this.sentAt,
-    this.status = ReminderStatus.pending,
-  });
-
-  final String id;
-  final String patientId;
-  final String patientName;
-  final String patientPhone;
-  final DateTime visitAt;
-  final String doctorName;
-  final ReminderType reminderType;
-  final DateTime scheduledFor;
-  final DateTime? sentAt;
-  final ReminderStatus status;
-
-  bool get isPending => status == ReminderStatus.pending;
-  bool get isSent => status == ReminderStatus.sent;
-  bool get isFailed => status == ReminderStatus.failed;
-
-  factory AppointmentReminder.fromJson(Map<String, dynamic> json) {
-    return AppointmentReminder(
-      id: json['id'] as String? ?? '',
-      patientId: json['patientId'] as String? ?? '',
-      patientName: json['patientName'] as String? ?? '',
-      patientPhone: json['patientPhone'] as String? ?? '',
-      visitAt: DateTime.parse(json['visitAt'] as String? ?? ''),
-      doctorName: json['doctorName'] as String? ?? '',
-      reminderType: ReminderType.values[json['reminderType'] as int? ?? 0],
-      scheduledFor: DateTime.parse(json['scheduledFor'] as String? ?? ''),
-      sentAt: json['sentAt'] != null ? DateTime.parse(json['sentAt']) : null,
-      status: ReminderStatus.values[json['status'] as int? ?? 0],
-    );
-  }
-
-  Map<String, dynamic> toJson() {
-    return {
-      'id': id,
-      'patientId': patientId,
-      'patientName': patientName,
-      'patientPhone': patientPhone,
-      'visitAt': visitAt.toIso8601String(),
-      'doctorName': doctorName,
-      'reminderType': reminderType.index,
-      'scheduledFor': scheduledFor.toIso8601String(),
-      'sentAt': sentAt?.toIso8601String(),
-      'status': status.index,
-    };
-  }
-}
-
-enum ReminderType {
-  dayBefore('24 hours before'),
-  hourBefore('1 hour before'),
-  morningOf('Morning of appointment');
-
-  const ReminderType(this.displayName);
-  final String displayName;
-}
-
-enum ReminderStatus {
-  pending('Pending'),
-  sent('Sent'),
-  failed('Failed');
-
-  const ReminderStatus(this.displayName);
-  final String displayName;
-}
-
 // ─── Scheduling Helpers ──────────────────────────────────────────────────────
 
 const List<int> _defaultAvailableWeekdays = [
@@ -1463,6 +446,9 @@ class _PatientsScreenState extends State<PatientsScreen> {
   Timer? _searchDebounce;
   String _searchQuery = '';
 
+  bool _isLoadingPatients = true;
+  bool _isLoadingStaff = true;
+
   final List<Patient> _patients = [];
   final List<StaffMember> _staff = [];
   List<Patient> _scheduledPatients = const [];
@@ -1563,30 +549,39 @@ class _PatientsScreenState extends State<PatientsScreen> {
             ..clear()
             ..addAll(patients);
           _rebuildPatientDerivedData();
+          _isLoadingPatients = false;
         });
         await _savePatientsToLocalCache();
         return;
       }
 
       final localPatients = await _loadPatientsFromLocalCache();
-      if (localPatients.isEmpty) return;
+      if (localPatients.isEmpty) {
+        setState(() => _isLoadingPatients = false);
+        return;
+      }
 
       setState(() {
         _patients
           ..clear()
           ..addAll(localPatients);
         _rebuildPatientDerivedData();
+        _isLoadingPatients = false;
       });
       await _savePatients();
     } catch (_) {
       final localPatients = await _loadPatientsFromLocalCache();
-      if (!mounted || localPatients.isEmpty) return;
+      if (!mounted) {
+        setState(() => _isLoadingPatients = false);
+        return;
+      }
 
       setState(() {
         _patients
           ..clear()
           ..addAll(localPatients);
         _rebuildPatientDerivedData();
+        _isLoadingPatients = false;
       });
     }
   }
@@ -1680,30 +675,39 @@ class _PatientsScreenState extends State<PatientsScreen> {
             ..clear()
             ..addAll(staff);
           _rebuildStaffDerivedData();
+          _isLoadingStaff = false;
         });
         await _saveStaffToLocalCache();
         return;
       }
 
       final localStaff = await _loadStaffFromLocalCache();
-      if (localStaff.isEmpty) return;
+      if (localStaff.isEmpty) {
+        setState(() => _isLoadingStaff = false);
+        return;
+      }
 
       setState(() {
         _staff
           ..clear()
           ..addAll(localStaff);
         _rebuildStaffDerivedData();
+        _isLoadingStaff = false;
       });
       await _saveStaff();
     } catch (_) {
       final localStaff = await _loadStaffFromLocalCache();
-      if (!mounted || localStaff.isEmpty) return;
+      if (!mounted) {
+        setState(() => _isLoadingStaff = false);
+        return;
+      }
 
       setState(() {
         _staff
           ..clear()
           ..addAll(localStaff);
         _rebuildStaffDerivedData();
+        _isLoadingStaff = false;
       });
     }
   }
@@ -2034,6 +1038,7 @@ class _PatientsScreenState extends State<PatientsScreen> {
           searchQuery: _searchQuery,
           onSearchChanged: _handleSearchChanged,
           filtered: _filtered,
+          isLoadingPatients: _isLoadingPatients,
           onAddPatient: _openAddPatientSheet,
           onCallPatient: _callPatient,
           onOpenPatient: _openPatientDetail,
@@ -2065,6 +1070,128 @@ class _PatientsScreenState extends State<PatientsScreen> {
       _searchController.clear();
     });
     await _savePatientWithFallbackMessage(patient);
+
+    // Create consent form and send SMS after patient is saved
+    if (patient.phone.isNotEmpty) {
+      await _createAndSendConsentForm(patient);
+    }
+  }
+
+  Future<void> _createAndSendConsentForm(Patient patient) async {
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) return;
+
+      // Use a default template for new patients
+      final defaultTemplate = ConsentTemplate(
+        id: 'template-general',
+        title: 'General Dental Treatment Consent',
+        treatmentType: 'General Dental Care',
+        content: '''I hereby consent to undergo dental treatment as recommended by the dentist.
+
+I understand that:
+1. Dental treatment may include examination, cleaning, fillings, or other procedures
+2. The dentist will recommend the most appropriate treatment for my dental health
+3. I have the right to ask questions and understand all procedures
+4. I can withdraw consent at any time
+
+I have been given the opportunity to discuss my treatment options and choose to proceed.''',
+        sections: [
+          'I understand the recommended treatment plan.',
+          'I consent to necessary dental procedures.',
+          'I will follow post-treatment care instructions.',
+        ],
+      );
+
+      final now = DateTime.now();
+      final formId = FirebaseFirestore.instance.collection('_').doc().id;
+      final shareLink = 'https://alaf.app/consent/$formId';
+
+      final form = ConsentForm(
+        id: formId,
+        patientId: patient.id,
+        patientName: patient.name,
+        patientPhone: patient.phone,
+        patientAge: patient.age,
+        templateId: defaultTemplate.id,
+        treatmentType: defaultTemplate.treatmentType,
+        title: defaultTemplate.title,
+        content: defaultTemplate.content,
+        sections: defaultTemplate.sections,
+        shareLink: shareLink,
+        createdBy: user.uid,
+        createdAt: now,
+        status: 'pending',
+        expiresAt: now.add(const Duration(days: 7)),
+      );
+
+      // Save consent form to Firestore
+      await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .collection('consent_forms')
+          .doc(formId)
+          .set(form.toJson());
+
+      // Send SMS with consent form link
+      await _sendConsentFormSMS(patient.phone, shareLink);
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Consent form created and sent to ${patient.name}'),
+            backgroundColor: AppTheme.success,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error creating consent form: $e'),
+            backgroundColor: AppTheme.error,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _sendConsentFormSMS(String phoneNumber, String shareLink) async {
+    final message = 'Please review and sign your dental consent form: $shareLink\n\nThis link expires in 7 days.\n\n- Alaf Dental Care';
+
+    // WhatsApp requires a numeric international phone number without spaces or symbols.
+    final cleanedNumber = phoneNumber.replaceAll(RegExp(r'[^0-9+]'), '');
+    final whatsappNumber = cleanedNumber.startsWith('+')
+        ? cleanedNumber.substring(1)
+        : cleanedNumber;
+
+    final whatsappUri = Uri.parse(
+      'whatsapp://send?phone=$whatsappNumber&text=${Uri.encodeComponent(message)}',
+    );
+
+    final whatsappFallbackUri = Uri.parse(
+      'https://wa.me/$whatsappNumber?text=${Uri.encodeComponent(message)}',
+    );
+
+    try {
+      if (await canLaunchUrl(whatsappUri)) {
+        await launchUrl(whatsappUri);
+      } else if (await canLaunchUrl(whatsappFallbackUri)) {
+        await launchUrl(whatsappFallbackUri);
+      } else {
+        // If WhatsApp is not available, fallback to SMS so the patient still receives the link.
+        final smsUri = Uri(
+          scheme: 'sms',
+          path: phoneNumber,
+          queryParameters: {'body': message},
+        );
+        if (await canLaunchUrl(smsUri)) {
+          await launchUrl(smsUri);
+        }
+      }
+    } catch (e) {
+      debugPrint('Failed to send consent form via WhatsApp/SMS: $e');
+    }
   }
 
   Future<Patient?> _openScheduleVisitSheet([
@@ -2581,6 +1708,7 @@ class _PatientsTab extends StatelessWidget {
     required this.searchQuery,
     required this.onSearchChanged,
     required this.filtered,
+    required this.isLoadingPatients,
     required this.onAddPatient,
     required this.onCallPatient,
     required this.onOpenPatient,
@@ -2592,6 +1720,7 @@ class _PatientsTab extends StatelessWidget {
   final String searchQuery;
   final ValueChanged<String> onSearchChanged;
   final List<Patient> filtered;
+  final bool isLoadingPatients;
   final VoidCallback onAddPatient;
   final ValueChanged<Patient> onCallPatient;
   final ValueChanged<Patient> onOpenPatient;
@@ -2688,31 +1817,33 @@ class _PatientsTab extends StatelessWidget {
         ).animate(delay: 100.ms).fadeIn(duration: 300.ms),
         const Gap(12),
         Expanded(
-          child: filtered.isEmpty
-              ? Center(
-                  child: Text(
-                    searchQuery.isEmpty
-                        ? 'No patient records yet. Tap + to add one.'
-                        : 'No patients found.',
-                    style: GoogleFonts.plusJakartaSans(
-                        color: AppTheme.textMuted,
-                        fontSize: Responsive.fontSize(context, 14)),
-                  ),
-                )
-              : ListView.separated(
-                  padding: EdgeInsets.symmetric(horizontal: hPad),
-                  itemCount: filtered.length,
-                  separatorBuilder: (_, __) => const Gap(12),
-                  itemBuilder: (context, index) {
-                    return _PatientCard(
-                      patient: filtered[index],
-                      index: index,
-                      onCall: () => onCallPatient(filtered[index]),
-                      onOpen: () => onOpenPatient(filtered[index]),
-                      onOpenConsultForm: () =>
-                          onOpenConsultForm(filtered[index]),
-                      onScheduleFollowUp: () =>
-                          onScheduleFollowUp(filtered[index]),
+          child: isLoadingPatients
+              ? const _PatientsLoadingView()
+              : filtered.isEmpty
+                  ? Center(
+                      child: Text(
+                        searchQuery.isEmpty
+                            ? 'No patient records yet. Tap + to add one.'
+                            : 'No patients found.',
+                        style: GoogleFonts.plusJakartaSans(
+                            color: AppTheme.textMuted,
+                            fontSize: Responsive.fontSize(context, 14)),
+                      ),
+                    )
+                  : ListView.separated(
+                      padding: EdgeInsets.symmetric(horizontal: hPad),
+                      itemCount: filtered.length,
+                      separatorBuilder: (_, __) => const Gap(12),
+                      itemBuilder: (context, index) {
+                        return _PatientCard(
+                          patient: filtered[index],
+                          index: index,
+                          onCall: () => onCallPatient(filtered[index]),
+                          onOpen: () => onOpenPatient(filtered[index]),
+                          onOpenConsultForm: () =>
+                              onOpenConsultForm(filtered[index]),
+                          onScheduleFollowUp: () =>
+                              onScheduleFollowUp(filtered[index]),
                     );
                   },
                 ),
@@ -2748,25 +1879,37 @@ class _ScheduleTab extends StatefulWidget {
 }
 
 class _ScheduleTabState extends State<_ScheduleTab> {
-  String? _selectedDoctor;
+  static const String _selectedDoctorsKey = 'schedule_selected_doctors';
+
+  List<String> _selectedDoctors = [];
   late DateTime _selectedDate;
 
   @override
   void initState() {
     super.initState();
-    _selectedDoctor =
-        widget.doctorNames.isEmpty ? null : widget.doctorNames.first;
+    _loadSelectedDoctors();
     final now = DateTime.now();
     _selectedDate = DateTime(now.year, now.month, now.day);
+  }
+
+  Future<void> _loadSelectedDoctors() async {
+    final prefs = await SharedPreferences.getInstance();
+    final selected = prefs.getStringList(_selectedDoctorsKey) ?? [];
+    setState(() => _selectedDoctors = selected);
+  }
+
+  Future<void> _saveSelectedDoctors() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_selectedDoctorsKey, _selectedDoctors);
   }
 
   @override
   void didUpdateWidget(covariant _ScheduleTab oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final doctor = _selectedDoctor;
-    if (doctor != null && !widget.doctorNames.contains(doctor)) {
-      _selectedDoctor =
-          widget.doctorNames.isEmpty ? null : widget.doctorNames.first;
+    // Update selected doctors if doctor names changed
+    _selectedDoctors.removeWhere((doctor) => !widget.doctorNames.contains(doctor));
+    if (_selectedDoctors.isEmpty && widget.doctorNames.isNotEmpty) {
+      _selectedDoctors = List.from(widget.doctorNames); // Default to all
     }
   }
 
@@ -2837,13 +1980,39 @@ class _ScheduleTabState extends State<_ScheduleTab> {
   }
 
   List<TimeOfDay> get _availableDoctorSlots {
-    final selectedDoctor = _selectedDoctor;
-    if (selectedDoctor == null) return const [];
+    if (_selectedDoctors.isEmpty) {
+      // When no doctors selected, show all doctors' slots
+      final allSlots = <TimeOfDay>{}; // Use Set to avoid duplicates
+      for (final doctorName in widget.doctorNames) {
+        final doctor = widget.doctorAvailability[doctorName];
+        if (doctor != null) {
+          final doctorSlots = _appointmentSlotsForDoctor(doctor, _selectedDate)
+              .where((slot) => _isFutureSlot(_selectedDate, slot));
+          allSlots.addAll(doctorSlots);
+        }
+      }
+      return allSlots.toList()..sort((a, b) {
+        final aMinutes = a.hour * 60 + a.minute;
+        final bMinutes = b.hour * 60 + b.minute;
+        return aMinutes.compareTo(bMinutes);
+      });
+    }
 
-    final doctor = widget.doctorAvailability[selectedDoctor];
-    return _appointmentSlotsForDoctor(doctor, _selectedDate)
-        .where((slot) => _isFutureSlot(_selectedDate, slot))
-        .toList();
+    // Show slots for selected doctors
+    final allSlots = <TimeOfDay>{};
+    for (final doctorName in _selectedDoctors) {
+      final doctor = widget.doctorAvailability[doctorName];
+      if (doctor != null) {
+        final doctorSlots = _appointmentSlotsForDoctor(doctor, _selectedDate)
+            .where((slot) => _isFutureSlot(_selectedDate, slot));
+        allSlots.addAll(doctorSlots);
+      }
+    }
+    return allSlots.toList()..sort((a, b) {
+      final aMinutes = a.hour * 60 + a.minute;
+      final bMinutes = b.hour * 60 + b.minute;
+      return aMinutes.compareTo(bMinutes);
+    });
   }
 
   String _weekdayLabel(DateTime date) {
@@ -2910,7 +2079,7 @@ class _ScheduleTabState extends State<_ScheduleTab> {
       backgroundColor: Colors.transparent,
       builder: (_) => _ScheduleFilterSheet(
         doctorNames: widget.doctorNames,
-        initialDoctor: _selectedDoctor,
+        initialDoctors: _selectedDoctors,
         initialDate: _selectedDate,
       ),
     );
@@ -2918,9 +2087,10 @@ class _ScheduleTabState extends State<_ScheduleTab> {
     if (filter == null || !mounted) return;
 
     setState(() {
-      _selectedDoctor = filter.doctorName;
+      _selectedDoctors = filter.doctorNames;
       _selectedDate = _dateOnly(filter.date);
     });
+    await _saveSelectedDoctors();
   }
 
   @override
@@ -3133,7 +2303,9 @@ class _ScheduleTabState extends State<_ScheduleTab> {
                     border: Border.all(color: AppTheme.primaryBorder),
                   ),
                   child: Text(
-                    'Select a doctor to view available slots.',
+                    _selectedDoctors.isEmpty
+                        ? 'Select doctors to view available slots.'
+                        : 'The selected doctors have no remaining available slots on the selected day.',
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: Responsive.fontSize(context, 13),
                       fontWeight: FontWeight.w600,
@@ -3141,29 +2313,8 @@ class _ScheduleTabState extends State<_ScheduleTab> {
                     ),
                   ),
                 ),
-              if (_selectedDoctor != null && availableDoctorSlots.isEmpty) ...[
-                const Gap(16),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AppTheme.primaryLight,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: AppTheme.primaryBorder),
-                  ),
-                  child: Text(
-                    'This doctor has no remaining available slots on the selected day.',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: Responsive.fontSize(context, 13),
-                      fontWeight: FontWeight.w600,
-                      color: AppTheme.primary,
-                    ),
-                  ),
-                ),
-              ],
-              const Gap(24),
-              if (_selectedDoctor != null)
-                _BookingLinkCard(doctorName: _selectedDoctor!),
+              if (_selectedDoctors.isNotEmpty)
+                _BookingLinkCard(doctorName: _selectedDoctors.first),
             ],
           ),
         ),
@@ -3190,23 +2341,23 @@ class _ScheduleTabState extends State<_ScheduleTab> {
 
 class _ScheduleFilterResult {
   const _ScheduleFilterResult({
-    required this.doctorName,
+    required this.doctorNames,
     required this.date,
   });
 
-  final String? doctorName;
+  final List<String> doctorNames;
   final DateTime date;
 }
 
 class _ScheduleFilterSheet extends StatefulWidget {
   const _ScheduleFilterSheet({
     required this.doctorNames,
-    required this.initialDoctor,
+    required this.initialDoctors,
     required this.initialDate,
   });
 
   final List<String> doctorNames;
-  final String? initialDoctor;
+  final List<String> initialDoctors;
   final DateTime initialDate;
 
   @override
@@ -3214,13 +2365,13 @@ class _ScheduleFilterSheet extends StatefulWidget {
 }
 
 class _ScheduleFilterSheetState extends State<_ScheduleFilterSheet> {
-  String? _doctorName;
+  List<String> _selectedDoctors = [];
   late DateTime _date;
 
   @override
   void initState() {
     super.initState();
-    _doctorName = widget.initialDoctor;
+    _selectedDoctors = List.from(widget.initialDoctors);
     _date = widget.initialDate;
   }
 
@@ -3270,24 +2421,41 @@ class _ScheduleFilterSheetState extends State<_ScheduleFilterSheet> {
             spacing: 8,
             runSpacing: 8,
             children: [
-              ChoiceChip(
+              FilterChip(
                 label: const Text('All doctors'),
-                selected: _doctorName == null,
-                onSelected: (_) => setState(() => _doctorName = null),
+                selected: _selectedDoctors.isEmpty,
+                onSelected: (selected) {
+                  setState(() {
+                    if (selected) {
+                      _selectedDoctors.clear();
+                    } else {
+                      _selectedDoctors = List.from(widget.doctorNames);
+                    }
+                  });
+                },
                 selectedColor: AppTheme.primaryLight,
                 side: BorderSide(
-                  color: _doctorName == null
+                  color: _selectedDoctors.isEmpty
                       ? AppTheme.primaryBorder
                       : AppTheme.divider,
                 ),
               ),
               ...widget.doctorNames.map((doctor) {
-                final selected = doctor == _doctorName;
-                return ChoiceChip(
+                final selected = _selectedDoctors.contains(doctor);
+                return FilterChip(
                   label: Text(doctor),
                   selected: selected,
                   onSelected: (value) {
-                    setState(() => _doctorName = value ? doctor : null);
+                    setState(() {
+                      if (value) {
+                        _selectedDoctors.add(doctor);
+                      } else {
+                        _selectedDoctors.remove(doctor);
+                      }
+                      if (_selectedDoctors.length == widget.doctorNames.length) {
+                        _selectedDoctors.clear(); // Equivalent to all
+                      }
+                    });
                   },
                   selectedColor: AppTheme.primaryLight,
                   side: BorderSide(
@@ -3324,7 +2492,7 @@ class _ScheduleFilterSheetState extends State<_ScheduleFilterSheet> {
               onPressed: () => Navigator.pop(
                 context,
                 _ScheduleFilterResult(
-                  doctorName: _doctorName,
+                  doctorNames: _selectedDoctors,
                   date: _date,
                 ),
               ),
@@ -4045,6 +3213,8 @@ class _SearchableDropdownState<T> extends State<SearchableDropdown<T>> {
 
   void _showDropdown() {
     if (_isDropdownOpen) return;
+    // Clear filter to show all items when dropdown opens
+    _controller.clear();
     _filterItems();
     _overlayEntry = _createOverlayEntry();
     Overlay.of(context).insert(_overlayEntry!);
@@ -4251,6 +3421,7 @@ class _ScheduleVisitSheetState extends State<_ScheduleVisitSheet> {
   final _notesController = TextEditingController();
   final _dateController = TextEditingController();
   List<CaseMedia> _caseMedia = [];
+  List<PrescriptionItem> _prescriptions = [];
 
   @override
   void initState() {
@@ -4312,6 +3483,7 @@ class _ScheduleVisitSheetState extends State<_ScheduleVisitSheet> {
 
     _notesController.text = _selectedPatient?.estimateNotes ?? '';
     _caseMedia = List.of(_selectedPatient?.caseMedia ?? []);
+    _prescriptions = List.of(_selectedPatient?.prescriptions ?? []);
     _dateController.text =
         '${_selectedDate.day}/${_selectedDate.month}/${_selectedDate.year}';
   }
@@ -4399,6 +3571,11 @@ class _ScheduleVisitSheetState extends State<_ScheduleVisitSheet> {
         slot.minute == _selectedSlot?.minute;
   }
 
+  bool _isVisitBilled(Patient patient, DateTime date) {
+    final visitAt = date.toIso8601String();
+    return patient.billingRecords.any((record) => record.visitAt == visitAt);
+  }
+
   int _maxSessionAmountFor(Patient patient) {
     final finalized = patient.finalizedTreatmentAmount;
     final totalInvoiced = patient.billingRecords
@@ -4468,6 +3645,7 @@ class _ScheduleVisitSheetState extends State<_ScheduleVisitSheet> {
       nextVisitAmount: sessionAmount,
       estimateNotes: _notesController.text.trim(),
       caseMedia: List.unmodifiable(_caseMedia),
+      prescriptions: List.unmodifiable(_prescriptions),
     );
 
     Navigator.pop(context, updatedPatient);
@@ -4539,6 +3717,21 @@ class _ScheduleVisitSheetState extends State<_ScheduleVisitSheet> {
     if (result != null) {
       setState(() {
         _caseMedia = result;
+      });
+    }
+  }
+
+  void _openPrescriptions() async {
+    final result = await showModalBottomSheet<List<PrescriptionItem>>(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) => _PrescriptionSheet(
+        initialPrescriptions: _prescriptions,
+      ),
+    );
+    if (result != null) {
+      setState(() {
+        _prescriptions = result;
       });
     }
   }
@@ -4737,13 +3930,16 @@ class _ScheduleVisitSheetState extends State<_ScheduleVisitSheet> {
                 const Gap(12),
                 TextFormField(
                   controller: _sessionAmountController,
+                  readOnly: selectedPatient != null && _isVisitBilled(selectedPatient, _selectedDate),
                   keyboardType: TextInputType.number,
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                   textInputAction: TextInputAction.done,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: 'Session Amount',
-                    hintText: 'Amount patient will pay this visit',
-                    prefixIcon: Icon(Icons.payments_outlined),
+                    hintText: selectedPatient != null && _isVisitBilled(selectedPatient, _selectedDate)
+                        ? 'Amount already billed'
+                        : 'Amount patient will pay this visit',
+                    prefixIcon: const Icon(Icons.payments_outlined),
                   ),
                 ),
                 if (selectedPatient != null) ...[
@@ -4792,6 +3988,27 @@ class _ScheduleVisitSheetState extends State<_ScheduleVisitSheet> {
                       _caseMedia.isEmpty
                           ? 'Add photos and files'
                           : '${_caseMedia.length} item${_caseMedia.length == 1 ? '' : 's'}',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: Responsive.fontSize(context, 14),
+                        color: AppTheme.textPrimary,
+                      ),
+                    ),
+                  ),
+                ),
+                const Gap(12),
+                InkWell(
+                  onTap: _openPrescriptions,
+                  borderRadius: BorderRadius.circular(12),
+                  child: InputDecorator(
+                    decoration: const InputDecoration(
+                      labelText: 'Prescriptions',
+                      prefixIcon: Icon(Icons.medication_outlined),
+                      suffixIcon: Icon(Icons.chevron_right_rounded),
+                    ),
+                    child: Text(
+                      _prescriptions.isEmpty
+                          ? 'Add prescriptions'
+                          : '${_prescriptions.length} prescription${_prescriptions.length == 1 ? '' : 's'}',
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: Responsive.fontSize(context, 14),
                         color: AppTheme.textPrimary,
@@ -5293,9 +4510,14 @@ class _AddPatientSheetState extends State<_AddPatientSheet> {
                     textInputAction: TextInputAction.next,
                     keyboardType: TextInputType.phone,
                     validator: _phoneValidator,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(10),
+                    ],
                     decoration: const InputDecoration(
                       labelText: 'Mobile Number',
                       prefixIcon: Icon(Icons.phone_outlined),
+                      hintText: 'Enter 10-digit number',
                     ),
                   ),
                   const Gap(12),
@@ -6411,6 +5633,22 @@ class _PatientDetailScreenState extends State<_PatientDetailScreen> {
     if (mounted) setState(() => _patient = updated);
   }
 
+  Future<void> _openConsentForms() async {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ConsentFormsScreen(
+          patient: _patient,
+          onSaveConsent: (consentForm) {
+            // Handle consent form saved
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Consent form created successfully')),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
   Future<void> _openCaseMedia() async {
     await _showMediaSourcePicker();
   }
@@ -6621,6 +5859,14 @@ class _PatientDetailScreenState extends State<_PatientDetailScreen> {
                               setState(() => _patient = updated);
                             }
                           },
+                        ),
+                      ),
+                      const Gap(10),
+                      Expanded(
+                        child: _PatientDetailAction(
+                          icon: Icons.description_outlined,
+                          label: 'Consent',
+                          onTap: () => _openConsentForms(),
                         ),
                       ),
                       const Gap(10),
@@ -6919,6 +6165,190 @@ class _CaseMediaSheetState extends State<_CaseMediaSheet> {
           ),
         const Gap(18),
         _SheetSaveButton(label: 'Save Media', onTap: _save),
+      ],
+    );
+  }
+}
+
+class _PrescriptionSheet extends StatefulWidget {
+  const _PrescriptionSheet({required this.initialPrescriptions});
+
+  final List<PrescriptionItem> initialPrescriptions;
+
+  @override
+  State<_PrescriptionSheet> createState() => _PrescriptionSheetState();
+}
+
+class _PrescriptionSheetState extends State<_PrescriptionSheet> {
+  List<PrescriptionItem> _prescriptions = [];
+  List<String> _medicines = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _prescriptions = List.from(widget.initialPrescriptions);
+    _loadMedicines();
+  }
+
+  Future<void> _loadMedicines() async {
+    final prefs = await SharedPreferences.getInstance();
+    setState(() {
+      _medicines = prefs.getStringList('medicines') ?? [];
+    });
+  }
+
+  Future<void> _saveMedicines() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList('medicines', _medicines);
+  }
+
+  void _addPrescription() {
+    setState(() {
+      _prescriptions.add(const PrescriptionItem(medicine: '', dose: '', instructions: ''));
+    });
+  }
+
+  void _removePrescription(int index) {
+    setState(() {
+      _prescriptions.removeAt(index);
+    });
+  }
+
+  void _updatePrescription(int index, PrescriptionItem item) {
+    setState(() {
+      _prescriptions[index] = item;
+    });
+  }
+
+  void _addMedicine(String medicine) {
+    if (medicine.isNotEmpty && !_medicines.contains(medicine)) {
+      setState(() {
+        _medicines.add(medicine);
+      });
+      _saveMedicines();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _CaseFormFrame(
+      title: 'Prescriptions',
+      children: [
+        ..._prescriptions.asMap().entries.map((entry) {
+          final index = entry.key;
+          final prescription = entry.value;
+          return Column(
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: SearchableDropdown<String>(
+                      value: prescription.medicine,
+                      items: _medicines.map((m) => DropdownMenuItem(value: m, child: Text(m))).toList(),
+                      onChanged: (value) {
+                        if (value != null) {
+                          _updatePrescription(index, prescription.copyWith(medicine: value));
+                        }
+                      },
+                      decoration: const InputDecoration(
+                        labelText: 'Medicine',
+                        prefixIcon: Icon(Icons.medication),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.add),
+                    onPressed: () async {
+                      final newMedicine = await showDialog<String>(
+                        context: context,
+                        builder: (context) => _AddMedicineDialog(),
+                      );
+                      if (newMedicine != null) {
+                        _addMedicine(newMedicine);
+                        _updatePrescription(index, prescription.copyWith(medicine: newMedicine));
+                      }
+                    },
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.delete),
+                    onPressed: () => _removePrescription(index),
+                  ),
+                ],
+              ),
+              const Gap(12),
+              TextFormField(
+                initialValue: prescription.dose,
+                onChanged: (value) {
+                  _updatePrescription(index, prescription.copyWith(dose: value));
+                },
+                decoration: const InputDecoration(
+                  labelText: 'Dose',
+                  hintText: 'e.g., 500mg twice daily',
+                ),
+              ),
+              const Gap(12),
+              TextFormField(
+                initialValue: prescription.instructions,
+                onChanged: (value) {
+                  _updatePrescription(index, prescription.copyWith(instructions: value));
+                },
+                decoration: const InputDecoration(
+                  labelText: 'Instructions',
+                  hintText: 'e.g., After meals',
+                ),
+              ),
+              const Gap(16),
+            ],
+          );
+        }),
+        ElevatedButton.icon(
+          onPressed: _addPrescription,
+          icon: const Icon(Icons.add),
+          label: const Text('Add Prescription'),
+        ),
+        const Gap(18),
+        _SheetSaveButton(
+          label: 'Save Prescriptions',
+          onTap: () => Navigator.pop(context, _prescriptions),
+        ),
+      ],
+    );
+  }
+}
+
+class _AddMedicineDialog extends StatefulWidget {
+  @override
+  State<_AddMedicineDialog> createState() => _AddMedicineDialogState();
+}
+
+class _AddMedicineDialogState extends State<_AddMedicineDialog> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Add Medicine'),
+      content: TextField(
+        controller: _controller,
+        decoration: const InputDecoration(
+          labelText: 'Medicine Name',
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context, _controller.text.trim()),
+          child: const Text('Add'),
+        ),
       ],
     );
   }
@@ -9916,18 +9346,25 @@ class _PatientCard extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Stack(
                       children: [
                         CircleAvatar(
                           radius: 26,
                           backgroundColor: AppTheme.divider,
-                          backgroundImage: patient.avatarUrl != null
-                              ? NetworkImage(patient.avatarUrl!)
+                          backgroundImage: patient.avatarUrl != null && patient.avatarUrl!.isNotEmpty
+                              ? Image.network(
+                                  patient.avatarUrl!,
+                                  cacheHeight: 104,
+                                  cacheWidth: 104,
+                                  filterQuality: FilterQuality.medium,
+                                ).image
                               : null,
-                          child: patient.avatarUrl == null
+                          child: (patient.avatarUrl == null || patient.avatarUrl!.isEmpty)
                               ? Text(
                                   patient.name.trim().isEmpty
                                       ? '?'
@@ -9951,8 +9388,7 @@ class _PatientCard extends StatelessWidget {
                                   ? const Color(0xFF22C55E)
                                   : const Color(0xFFF59E0B),
                               shape: BoxShape.circle,
-                              border:
-                                  Border.all(color: Colors.white, width: 1.5),
+                              border: Border.all(color: Colors.white, width: 1.5),
                             ),
                           ),
                         ),
@@ -9982,16 +9418,15 @@ class _PatientCard extends StatelessWidget {
                         ],
                       ),
                     ),
-                    if (patient.isLinked)
+                    if (patient.isLinked) ...[
                       Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 4),
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                         decoration: BoxDecoration(
                           color: const Color(0xFFEEFDF4),
                           borderRadius: BorderRadius.circular(6),
                           border: Border.all(
-                              color: const Color(0xFF22C55E)
-                                  .withValues(alpha: 0.3)),
+                            color: const Color(0xFF22C55E).withValues(alpha: 0.3),
+                          ),
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
@@ -10011,6 +9446,7 @@ class _PatientCard extends StatelessWidget {
                           ],
                         ),
                       ),
+                    ],
                   ],
                 ),
                 const Gap(12),
@@ -10024,8 +9460,7 @@ class _PatientCard extends StatelessWidget {
                       runSpacing: 6,
                       children: patient.treatments.take(3).map((t) {
                         return Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 4),
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                           decoration: BoxDecoration(
                             color: AppTheme.primaryLight,
                             borderRadius: BorderRadius.circular(6),
@@ -10047,15 +9482,13 @@ class _PatientCard extends StatelessWidget {
                   Divider(color: AppTheme.divider, height: 1),
                   const Gap(12),
                 ],
-                if (patient.finalizedTreatmentAmount > 0 ||
-                    patient.billingRecords.isNotEmpty) ...[
+                if (patient.finalizedTreatmentAmount > 0 || patient.billingRecords.isNotEmpty) ...[
                   Row(
                     children: [
                       Expanded(
                         child: _MiniAmountBlock(
                           label: 'FINALIZED',
-                          value:
-                              _formatCurrency(patient.finalizedTreatmentAmount),
+                          value: _formatCurrency(patient.finalizedTreatmentAmount),
                         ),
                       ),
                       Expanded(
@@ -10139,10 +9572,7 @@ class _PatientCard extends StatelessWidget {
           ),
         ),
       ),
-    )
-        .animate(delay: Duration(milliseconds: 120 + index * 80))
-        .fadeIn(duration: 350.ms)
-        .slideY(begin: 0.15, end: 0);
+    );
   }
 }
 
@@ -10229,6 +9659,60 @@ class _BottomNav extends StatelessWidget {
             }),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _PatientsLoadingView extends StatelessWidget {
+  const _PatientsLoadingView();
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const DentalLogo(
+            size: 100,
+            animated: true,
+          )
+              .animate(onPlay: (controller) => controller.repeat())
+              .scale(
+                begin: const Offset(0.96, 0.96),
+                end: const Offset(1.04, 1.04),
+                duration: 900.ms,
+                curve: Curves.easeInOut,
+              )
+              .then()
+              .scale(
+                begin: const Offset(1.04, 1.04),
+                end: const Offset(0.96, 0.96),
+                duration: 900.ms,
+                curve: Curves.easeInOut,
+              ),
+          const Gap(20),
+          Text(
+            'Loading patients...',
+            textAlign: TextAlign.center,
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: AppTheme.primaryDark,
+              letterSpacing: 0,
+            ),
+          ).animate().fadeIn(duration: 400.ms),
+          const Gap(12),
+          SizedBox(
+            width: 80,
+            child: LinearProgressIndicator(
+              minHeight: 3,
+              borderRadius: BorderRadius.circular(999),
+              backgroundColor: AppTheme.primaryBorder,
+              color: AppTheme.primary,
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -100,6 +101,13 @@ class StartupSplash extends StatelessWidget {
       future: initialization,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.done) {
+          // Check if user is already authenticated
+          final user = FirebaseAuth.instance.currentUser;
+          if (user != null) {
+            // User is logged in, show PatientsScreen
+            return const PatientsScreen();
+          }
+          // User is not logged in, show LoginScreen
           return LoginScreen(role: UserRole.doctor);
         }
 
