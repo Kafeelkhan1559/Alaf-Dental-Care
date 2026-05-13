@@ -21,8 +21,10 @@ import 'package:url_launcher/url_launcher.dart';
 import '../theme/app_theme.dart';
 import '../utils/responsive.dart';
 import '../widgets/dental_logo.dart';
+import '../models/app_config.dart';
 import '../models/patient.dart';
 import '../models/consent_form.dart';
+import 'clinic_settings_screen.dart';
 import 'consent_forms_screen.dart';
 
 const String _userProfilePhotoPathKey = 'user_profile_photo_path';
@@ -31,8 +33,8 @@ const String _notificationPrefsKeyVisitReminders =
 const String _notificationPrefsKeyStaffAlerts = 'user_notification_staffAlerts';
 const String _notificationPrefsKeyBillingAlerts =
     'user_notification_billingAlerts';
-const MethodChannel _backupMethodChannel =
-    MethodChannel('com.alafdental/backup');
+MethodChannel get _backupMethodChannel =>
+    MethodChannel(AppConfig.current.backupMethodChannel);
 
 // ─── Model ────────────────────────────────────────────────────────────────────
 // ─── Scheduling Helpers ──────────────────────────────────────────────────────
@@ -54,13 +56,8 @@ const int _staffAvailabilityLatestMinutes = 24 * 60;
 const int _staffAvailabilityStepMinutes = 15;
 const int _clinicSlotDurationMinutes = 60;
 
-const List<String> _defaultConsentConditions = [
-  'I confirm that the information provided is accurate.',
-  'I consent to dental examination, diagnosis, and treatment planning.',
-  'I understand treatment benefits, risks, alternatives, and estimated costs.',
-  'I consent to prescriptions, X-rays, photos, and records needed for care.',
-  'I agree to clinic privacy, billing, and appointment policies.',
-];
+const List<String> _defaultConsentConditions =
+    AppConfig.defaultConsentConditions;
 
 class _ClinicDoctors {
   static const List<String> fallbackNames = [
@@ -128,8 +125,6 @@ bool _isFutureSlot(DateTime date, TimeOfDay slot) {
   return _combineDateAndTime(date, slot).isAfter(DateTime.now());
 }
 
-int _minutesFromTime(TimeOfDay time) => time.hour * 60 + time.minute;
-
 String _formatVisitDateTime(BuildContext context, DateTime dateTime) {
   final localizations = MaterialLocalizations.of(context);
   return '${localizations.formatMediumDate(dateTime)}, ${TimeOfDay.fromDateTime(dateTime).format(context)}';
@@ -145,6 +140,39 @@ String _formatBillingDate(BuildContext context, String isoDate) {
 
 String _generateVisitId(String patientId, DateTime visitAt) {
   return '${patientId}_${visitAt.millisecondsSinceEpoch}_${DateTime.now().millisecondsSinceEpoch}';
+}
+
+BillingRecord? _billingRecordForVisit(Patient patient, DateTime visitAt) {
+  final visitAtIso = visitAt.toIso8601String();
+
+  if (patient.nextVisitId.isNotEmpty) {
+    for (final record in patient.billingRecords) {
+      if (record.id == patient.nextVisitId) {
+        return record;
+      }
+    }
+  }
+
+  for (final record in patient.billingRecords) {
+    if (record.visitAt == visitAtIso) {
+      return record;
+    }
+  }
+
+  return null;
+}
+
+bool _doesBillingRecordApplyToVisit(
+  Patient patient,
+  BillingRecord record,
+  DateTime visitAt,
+) {
+  final visitAtIso = visitAt.toIso8601String();
+  if (patient.nextVisitId.isNotEmpty && record.id == patient.nextVisitId) {
+    return true;
+  }
+
+  return record.visitAt == visitAtIso;
 }
 
 Future<Uint8List> _buildPatientConsultFormPdf(
@@ -250,7 +278,7 @@ Future<Uint8List> _buildPatientConsultFormPdf(
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
                 pw.Text(
-                  'Alaf Dental Care',
+                  AppConfig.current.appName,
                   style: pw.TextStyle(
                     fontSize: 20,
                     fontWeight: pw.FontWeight.bold,
@@ -402,7 +430,7 @@ Future<Uint8List> _buildPatientConsultFormPdf(
         pw.SizedBox(height: 28),
         pw.Divider(color: PdfColors.grey300),
         pw.Text(
-          'Generated from ALAF DENTAL CARE on $generatedOn',
+          'Generated from ${AppConfig.current.appName.toUpperCase()} on $generatedOn',
           style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600),
         ),
       ],
@@ -447,7 +475,6 @@ class _PatientsScreenState extends State<PatientsScreen> {
   String _searchQuery = '';
 
   bool _isLoadingPatients = true;
-  bool _isLoadingStaff = true;
 
   final List<Patient> _patients = [];
   final List<StaffMember> _staff = [];
@@ -675,7 +702,6 @@ class _PatientsScreenState extends State<PatientsScreen> {
             ..clear()
             ..addAll(staff);
           _rebuildStaffDerivedData();
-          _isLoadingStaff = false;
         });
         await _saveStaffToLocalCache();
         return;
@@ -683,7 +709,6 @@ class _PatientsScreenState extends State<PatientsScreen> {
 
       final localStaff = await _loadStaffFromLocalCache();
       if (localStaff.isEmpty) {
-        setState(() => _isLoadingStaff = false);
         return;
       }
 
@@ -692,13 +717,11 @@ class _PatientsScreenState extends State<PatientsScreen> {
           ..clear()
           ..addAll(localStaff);
         _rebuildStaffDerivedData();
-        _isLoadingStaff = false;
       });
       await _saveStaff();
     } catch (_) {
       final localStaff = await _loadStaffFromLocalCache();
       if (!mounted) {
-        setState(() => _isLoadingStaff = false);
         return;
       }
 
@@ -707,7 +730,6 @@ class _PatientsScreenState extends State<PatientsScreen> {
           ..clear()
           ..addAll(localStaff);
         _rebuildStaffDerivedData();
-        _isLoadingStaff = false;
       });
     }
   }
@@ -786,9 +808,9 @@ class _PatientsScreenState extends State<PatientsScreen> {
         .toIso8601String()
         .replaceAll(RegExp(r'[:.]'), '-')
         .replaceFirst(RegExp(r'-\d{3,6}$'), '');
-    final fileName = 'alaf-dental-care-backup-$timestamp.json';
+    final fileName = '${AppConfig.current.backupFilePrefix}-$timestamp.json';
     final backup = <String, dynamic>{
-      'app': 'ALAF DENTAL CARE',
+      'app': AppConfig.current.appName,
       'schemaVersion': 1,
       'createdAt': now.toIso8601String(),
       'user': {
@@ -801,8 +823,8 @@ class _PatientsScreenState extends State<PatientsScreen> {
     };
 
     try {
-      final path = await const MethodChannel('com.alafdental/backup')
-          .invokeMethod<String>('saveBackup', {
+      final path =
+          await _backupMethodChannel.invokeMethod<String>('saveBackup', {
         'fileName': fileName,
         'content': const JsonEncoder.withIndent('  ').convert(backup),
       });
@@ -893,7 +915,7 @@ class _PatientsScreenState extends State<PatientsScreen> {
             const Gap(8),
             Text(
               backups.isEmpty
-                  ? 'No local backup files were found in Downloads/Alaf Dental Care.'
+                  ? 'No local backup files were found in Downloads/${AppConfig.current.backupDirectoryName}.'
                   : 'Choose a backup file to restore your local patients and staff records.',
               style: GoogleFonts.plusJakartaSans(
                 fontSize: Responsive.fontSize(context, 13),
@@ -1087,7 +1109,8 @@ class _PatientsScreenState extends State<PatientsScreen> {
         id: 'template-general',
         title: 'General Dental Treatment Consent',
         treatmentType: 'General Dental Care',
-        content: '''I hereby consent to undergo dental treatment as recommended by the dentist.
+        content:
+            '''I hereby consent to undergo dental treatment as recommended by the dentist.
 
 I understand that:
 1. Dental treatment may include examination, cleaning, fillings, or other procedures
@@ -1105,7 +1128,10 @@ I have been given the opportunity to discuss my treatment options and choose to 
 
       final now = DateTime.now();
       final formId = FirebaseFirestore.instance.collection('_').doc().id;
-      final shareLink = 'https://alaf.app/consent/$formId';
+      final shareLink = AppConfig.current.consentShareLink(
+        userUid: user.uid,
+        consentId: formId,
+      );
 
       final form = ConsentForm(
         id: formId,
@@ -1133,16 +1159,27 @@ I have been given the opportunity to discuss my treatment options and choose to 
           .doc(formId)
           .set(form.toJson());
 
-      // Send SMS with consent form link
-      await _sendConsentFormSMS(patient.phone, shareLink);
+      // Send SMS or WhatsApp with consent form link
+      final sent = await _sendConsentFormSMS(patient.phone, shareLink);
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Consent form created and sent to ${patient.name}'),
-            backgroundColor: AppTheme.success,
-          ),
-        );
+        if (sent) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                  'Consent form created. WhatsApp/SMS is ready for ${patient.name}.'),
+              backgroundColor: AppTheme.success,
+            ),
+          );
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                  'Consent form created, but messaging could not be launched. Please share the link manually.'),
+              backgroundColor: AppTheme.warning,
+            ),
+          );
+        }
       }
     } catch (e) {
       if (mounted) {
@@ -1156,14 +1193,12 @@ I have been given the opportunity to discuss my treatment options and choose to 
     }
   }
 
-  Future<void> _sendConsentFormSMS(String phoneNumber, String shareLink) async {
-    final message = 'Please review and sign your dental consent form: $shareLink\n\nThis link expires in 7 days.\n\n- Alaf Dental Care';
+  Future<bool> _sendConsentFormSMS(String phoneNumber, String shareLink) async {
+    final message = AppConfig.current.consentMessageForLink(shareLink);
 
-    // WhatsApp requires a numeric international phone number without spaces or symbols.
-    final cleanedNumber = phoneNumber.replaceAll(RegExp(r'[^0-9+]'), '');
-    final whatsappNumber = cleanedNumber.startsWith('+')
-        ? cleanedNumber.substring(1)
-        : cleanedNumber;
+    // Clean and normalize phone numbers for WhatsApp.
+    final cleaned = phoneNumber.replaceAll(RegExp(r'[^0-9+]'), '');
+    final whatsappNumber = _normalizeWhatsAppNumber(cleaned);
 
     final whatsappUri = Uri.parse(
       'whatsapp://send?phone=$whatsappNumber&text=${Uri.encodeComponent(message)}',
@@ -1173,25 +1208,47 @@ I have been given the opportunity to discuss my treatment options and choose to 
       'https://wa.me/$whatsappNumber?text=${Uri.encodeComponent(message)}',
     );
 
+    final smsNumber = cleaned.startsWith('+') ? cleaned : cleaned;
+    final smsUri = Uri(
+      scheme: 'sms',
+      path: smsNumber,
+      queryParameters: {'body': message},
+    );
+
     try {
       if (await canLaunchUrl(whatsappUri)) {
-        await launchUrl(whatsappUri);
-      } else if (await canLaunchUrl(whatsappFallbackUri)) {
-        await launchUrl(whatsappFallbackUri);
-      } else {
-        // If WhatsApp is not available, fallback to SMS so the patient still receives the link.
-        final smsUri = Uri(
-          scheme: 'sms',
-          path: phoneNumber,
-          queryParameters: {'body': message},
-        );
-        if (await canLaunchUrl(smsUri)) {
-          await launchUrl(smsUri);
-        }
+        await launchUrl(whatsappUri, mode: LaunchMode.externalApplication);
+        return true;
+      }
+
+      if (await canLaunchUrl(whatsappFallbackUri)) {
+        await launchUrl(whatsappFallbackUri,
+            mode: LaunchMode.externalApplication);
+        return true;
+      }
+
+      if (await canLaunchUrl(smsUri)) {
+        await launchUrl(smsUri, mode: LaunchMode.externalApplication);
+        return true;
       }
     } catch (e) {
       debugPrint('Failed to send consent form via WhatsApp/SMS: $e');
     }
+
+    return false;
+  }
+
+  String _normalizeWhatsAppNumber(String cleanedNumber) {
+    if (cleanedNumber.startsWith('+')) {
+      return cleanedNumber.substring(1);
+    }
+
+    if (cleanedNumber.length == 10) {
+      // Assume local Indian mobile number if no country code is present.
+      return '91$cleanedNumber';
+    }
+
+    return cleanedNumber;
   }
 
   Future<Patient?> _openScheduleVisitSheet([
@@ -1310,16 +1367,10 @@ I have been given the opportunity to discuss my treatment options and choose to 
       return;
     }
 
+    final existingRecord = _billingRecordForVisit(patient, visitAt);
     final recordId = patient.nextVisitId.isNotEmpty
         ? patient.nextVisitId
-        : '${patient.id}-${visitAt.millisecondsSinceEpoch}';
-    BillingRecord? existingRecord;
-    for (final record in patient.billingRecords) {
-      if (record.id == recordId) {
-        existingRecord = record;
-        break;
-      }
-    }
+        : existingRecord?.id ?? _generateVisitId(patient.id, visitAt);
 
     if (existingRecord != null) {
       if (existingRecord.isPaid) {
@@ -1333,6 +1384,9 @@ I have been given the opportunity to discuss my treatment options and choose to 
         paidAt: DateTime.now().toIso8601String(),
       );
       final updatedPatient = patient.copyWith(
+        nextVisitId: patient.nextVisitId.isNotEmpty
+            ? patient.nextVisitId
+            : updatedRecord.id,
         billingRecords: List.unmodifiable(
           patient.billingRecords.map((record) {
             return record.id == recordId ? updatedRecord : record;
@@ -1371,6 +1425,8 @@ I have been given the opportunity to discuss my treatment options and choose to 
       completedAt: '',
     );
     final updatedPatient = patient.copyWith(
+      nextVisitId:
+          patient.nextVisitId.isNotEmpty ? patient.nextVisitId : record.id,
       billingRecords: List.unmodifiable([
         ...patient.billingRecords,
         record,
@@ -1638,7 +1694,7 @@ I have been given the opportunity to discuss my treatment options and choose to 
         title: Text('Sign Out',
             style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700)),
         content: Text(
-          'Are you sure you want to sign out of ALAF DENTAL CARE?',
+          'Are you sure you want to sign out of ${AppConfig.current.appName}?',
           style: GoogleFonts.plusJakartaSans(
               fontSize: 14, color: AppTheme.textSecondary),
         ),
@@ -1737,7 +1793,11 @@ class _PatientsTab extends StatelessWidget {
           padding: EdgeInsets.symmetric(horizontal: hPad, vertical: 16),
           child: Row(
             children: [
-              const DentalLogo(size: 38, compact: true),
+              DentalLogo(
+                size: 38,
+                compact: true,
+                imagePath: AppConfig.current.clinicLogoPath,
+              ),
               const Gap(10),
               Text(
                 'Patients',
@@ -1844,9 +1904,9 @@ class _PatientsTab extends StatelessWidget {
                               onOpenConsultForm(filtered[index]),
                           onScheduleFollowUp: () =>
                               onScheduleFollowUp(filtered[index]),
-                    );
-                  },
-                ),
+                        );
+                      },
+                    ),
         ),
       ],
     );
@@ -1907,7 +1967,8 @@ class _ScheduleTabState extends State<_ScheduleTab> {
   void didUpdateWidget(covariant _ScheduleTab oldWidget) {
     super.didUpdateWidget(oldWidget);
     // Update selected doctors if doctor names changed
-    _selectedDoctors.removeWhere((doctor) => !widget.doctorNames.contains(doctor));
+    _selectedDoctors
+        .removeWhere((doctor) => !widget.doctorNames.contains(doctor));
     if (_selectedDoctors.isEmpty && widget.doctorNames.isNotEmpty) {
       _selectedDoctors = List.from(widget.doctorNames); // Default to all
     }
@@ -1935,12 +1996,13 @@ class _ScheduleTabState extends State<_ScheduleTab> {
   }
 
   List<Patient> _selectedDayVisits(String selectedDateKey) {
-    final doctor = _selectedDoctor;
     return widget.scheduledPatients.where((patient) {
-      if (doctor != null && patient.assignedDoctor != doctor) return false;
+      if (_selectedDoctors.isNotEmpty &&
+          !_selectedDoctors.contains(patient.assignedDoctor)) {
+        return false;
+      }
       final visitAt = _parseVisitDateTime(patient);
-      if (visitAt == null) return false;
-      return _dateKey(visitAt) == selectedDateKey;
+      return visitAt != null && _dateKey(visitAt) == selectedDateKey;
     }).toList();
   }
 
@@ -1991,11 +2053,12 @@ class _ScheduleTabState extends State<_ScheduleTab> {
           allSlots.addAll(doctorSlots);
         }
       }
-      return allSlots.toList()..sort((a, b) {
-        final aMinutes = a.hour * 60 + a.minute;
-        final bMinutes = b.hour * 60 + b.minute;
-        return aMinutes.compareTo(bMinutes);
-      });
+      return allSlots.toList()
+        ..sort((a, b) {
+          final aMinutes = a.hour * 60 + a.minute;
+          final bMinutes = b.hour * 60 + b.minute;
+          return aMinutes.compareTo(bMinutes);
+        });
     }
 
     // Show slots for selected doctors
@@ -2008,11 +2071,12 @@ class _ScheduleTabState extends State<_ScheduleTab> {
         allSlots.addAll(doctorSlots);
       }
     }
-    return allSlots.toList()..sort((a, b) {
-      final aMinutes = a.hour * 60 + a.minute;
-      final bMinutes = b.hour * 60 + b.minute;
-      return aMinutes.compareTo(bMinutes);
-    });
+    return allSlots.toList()
+      ..sort((a, b) {
+        final aMinutes = a.hour * 60 + a.minute;
+        final bMinutes = b.hour * 60 + b.minute;
+        return aMinutes.compareTo(bMinutes);
+      });
   }
 
   String _weekdayLabel(DateTime date) {
@@ -2250,7 +2314,27 @@ class _ScheduleTabState extends State<_ScheduleTab> {
                 ],
               ),
               const Gap(16),
-              if (_selectedDoctor != null)
+              if (availableDoctorSlots.isEmpty)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: AppTheme.primaryLight,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: AppTheme.primaryBorder),
+                  ),
+                  child: Text(
+                    _selectedDoctors.isEmpty
+                        ? 'Select doctors to view available slots.'
+                        : 'The selected doctors have no remaining available slots on the selected day.',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: Responsive.fontSize(context, 13),
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.primary,
+                    ),
+                  ),
+                )
+              else
                 GridView.builder(
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
@@ -2273,7 +2357,7 @@ class _ScheduleTabState extends State<_ScheduleTab> {
                       onSlotTap: () => widget.onScheduleVisit(
                         _ScheduleVisitRequest(
                           patient: patient,
-                          doctorName: _selectedDoctor,
+                          doctorName: patient!.assignedDoctor,
                           date: _selectedDate,
                           slot: slot,
                         ),
@@ -2282,36 +2366,22 @@ class _ScheduleTabState extends State<_ScheduleTab> {
                           ? null
                           : () => widget.onScheduleVisit(
                                 _ScheduleVisitRequest(
-                                  doctorName: _selectedDoctor,
+                                  doctorName: _selectedDoctors.isNotEmpty
+                                      ? _selectedDoctors.first
+                                      : null,
                                   date: _selectedDate,
                                   slot: slot,
                                 ),
                               ),
                       onScheduleVisit: widget.onScheduleVisit,
-                      selectedDoctor: _selectedDoctor!,
+                      selectedDoctor: patient != null
+                          ? patient.assignedDoctor
+                          : (_selectedDoctors.isNotEmpty
+                              ? _selectedDoctors.first
+                              : null),
                       selectedDate: _selectedDate,
                     );
                   },
-                )
-              else if (availableDoctorSlots.isEmpty)
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AppTheme.primaryLight,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: AppTheme.primaryBorder),
-                  ),
-                  child: Text(
-                    _selectedDoctors.isEmpty
-                        ? 'Select doctors to view available slots.'
-                        : 'The selected doctors have no remaining available slots on the selected day.',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: Responsive.fontSize(context, 13),
-                      fontWeight: FontWeight.w600,
-                      color: AppTheme.primary,
-                    ),
-                  ),
                 ),
               if (_selectedDoctors.isNotEmpty)
                 _BookingLinkCard(doctorName: _selectedDoctors.first),
@@ -2324,7 +2394,8 @@ class _ScheduleTabState extends State<_ScheduleTab> {
           child: FloatingActionButton(
             onPressed: () => widget.onScheduleVisit(
               _ScheduleVisitRequest(
-                doctorName: _selectedDoctor,
+                doctorName:
+                    _selectedDoctors.isNotEmpty ? _selectedDoctors.first : null,
                 date: _selectedDate,
               ),
             ),
@@ -2452,7 +2523,8 @@ class _ScheduleFilterSheetState extends State<_ScheduleFilterSheet> {
                       } else {
                         _selectedDoctors.remove(doctor);
                       }
-                      if (_selectedDoctors.length == widget.doctorNames.length) {
+                      if (_selectedDoctors.length ==
+                          widget.doctorNames.length) {
                         _selectedDoctors.clear(); // Equivalent to all
                       }
                     });
@@ -2777,7 +2849,7 @@ class _ScheduleSlotCard extends StatelessWidget {
   final VoidCallback? onBook;
   final VoidCallback? onMarkPaid;
   final ValueChanged<_ScheduleVisitRequest> onScheduleVisit;
-  final String selectedDoctor;
+  final String? selectedDoctor;
   final DateTime selectedDate;
 
   @override
@@ -2785,12 +2857,9 @@ class _ScheduleSlotCard extends StatelessWidget {
     final isBooked = patient != null;
     final visitAt = patient == null ? null : _parseVisitDateTime(patient!);
     final isPaid = patient?.billingRecords.any((record) {
-          if (patient!.nextVisitId.isNotEmpty) {
-            return record.id == patient!.nextVisitId && record.isPaid;
-          }
           return visitAt != null &&
-              record.isPaid &&
-              record.visitAt == visitAt.toIso8601String();
+              _doesBillingRecordApplyToVisit(patient!, record, visitAt) &&
+              record.isPaid;
         }) ??
         false;
 
@@ -2996,7 +3065,8 @@ class _BookingLinkCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final slug = doctorName.toLowerCase().replaceAll(' ', '-');
-    final link = 'alafdental.app/dr-$slug';
+    final link =
+        '${Uri.parse(AppConfig.current.consentShareBaseUrl).host}/dr-$slug';
 
     return Material(
       color: AppTheme.primaryLight,
@@ -3244,42 +3314,146 @@ class _SearchableDropdownState<T> extends State<SearchableDropdown<T>> {
     return OverlayEntry(
       builder: (context) => Positioned(
         left: offset.dx,
-        top: offset.dy + size.height,
+        top: offset.dy + size.height + 6,
         width: size.width,
         child: CompositedTransformFollower(
           link: _layerLink,
           showWhenUnlinked: false,
-          offset: Offset(0, size.height),
+          offset: Offset(0, size.height + 6),
           child: Material(
-            elevation: 4,
-            borderRadius: BorderRadius.circular(8),
+            elevation: 0,
+            borderRadius: BorderRadius.circular(16),
             child: Container(
-              constraints: const BoxConstraints(maxHeight: 200),
+              constraints: const BoxConstraints(maxHeight: 320),
               decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: AppTheme.divider),
+                color: AppTheme.surface,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: AppTheme.divider,
+                  width: 1,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.1),
+                    blurRadius: 20,
+                    offset: const Offset(0, 10),
+                    spreadRadius: 0,
+                  ),
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.04),
+                    blurRadius: 4,
+                    offset: const Offset(0, 2),
+                    spreadRadius: 0,
+                  ),
+                ],
               ),
-              child: ListView.separated(
-                shrinkWrap: true,
-                itemCount: _filteredItems.length,
-                separatorBuilder: (_, __) => const Divider(height: 1),
-                itemBuilder: (context, index) {
-                  final item = _filteredItems[index];
-                  final selected = item.value == widget.value;
-                  return ListTile(
-                    title: item.child,
-                    trailing: selected
-                        ? const Icon(Icons.check, color: AppTheme.primary)
-                        : null,
-                    onTap: () {
-                      _controller.text = _itemLabel(item);
-                      widget.onChanged(item.value);
-                      _focusNode.unfocus();
-                      _hideDropdown();
-                    },
-                  );
-                },
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(16),
+                child: _filteredItems.isEmpty
+                    ? Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 24,
+                        ),
+                        color: AppTheme.surface,
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.search_off_outlined,
+                              size: 40,
+                              color: AppTheme.textSecondary,
+                            ),
+                            const Gap(8),
+                            Text(
+                              'No matching items',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w500,
+                                color: AppTheme.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    : ListView.builder(
+                        shrinkWrap: true,
+                        itemCount: _filteredItems.length,
+                        itemBuilder: (context, index) {
+                          final item = _filteredItems[index];
+                          final selected = item.value == widget.value;
+                          final isLast = index == _filteredItems.length - 1;
+
+                          return Material(
+                            color: Colors.transparent,
+                            child: InkWell(
+                              onTap: () {
+                                _controller.text = _itemLabel(item);
+                                widget.onChanged(item.value);
+                                _focusNode.unfocus();
+                                _hideDropdown();
+                              },
+                              splashColor:
+                                  AppTheme.primary.withValues(alpha: 0.1),
+                              highlightColor:
+                                  AppTheme.primary.withValues(alpha: 0.08),
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  color: selected
+                                      ? AppTheme.primaryLight
+                                      : Colors.transparent,
+                                  border: !isLast
+                                      ? Border(
+                                          bottom: BorderSide(
+                                            color: AppTheme.divider,
+                                            width: 0.5,
+                                          ),
+                                        )
+                                      : null,
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                    vertical: 14,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: DefaultTextStyle(
+                                          style: GoogleFonts.plusJakartaSans(
+                                            fontSize: 14,
+                                            fontWeight: selected
+                                                ? FontWeight.w600
+                                                : FontWeight.w500,
+                                            color: selected
+                                                ? AppTheme.primary
+                                                : AppTheme.textPrimary,
+                                          ),
+                                          child: item.child,
+                                        ),
+                                      ),
+                                      const Gap(12),
+                                      if (selected)
+                                        Container(
+                                          padding: const EdgeInsets.all(4),
+                                          decoration: BoxDecoration(
+                                            color: AppTheme.primary,
+                                            shape: BoxShape.circle,
+                                          ),
+                                          child: const Icon(
+                                            Icons.check,
+                                            color: Colors.white,
+                                            size: 16,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
               ),
             ),
           ),
@@ -3290,11 +3464,17 @@ class _SearchableDropdownState<T> extends State<SearchableDropdown<T>> {
 
   @override
   Widget build(BuildContext context) {
-    final inputDecoration = (widget.decoration ?? const InputDecoration()).copyWith(
+    final inputDecoration =
+        (widget.decoration ?? const InputDecoration()).copyWith(
       labelText: widget.decoration?.labelText ?? widget.hintText,
       prefixIcon: widget.prefixIcon ?? widget.decoration?.prefixIcon,
       suffixIcon: IconButton(
-        icon: const Icon(Icons.arrow_drop_down_rounded),
+        icon: Icon(
+          _isDropdownOpen
+              ? Icons.arrow_drop_up_rounded
+              : Icons.arrow_drop_down_rounded,
+          color: AppTheme.primary,
+        ),
         onPressed: () {
           if (_isDropdownOpen) {
             _hideDropdown();
@@ -3303,6 +3483,27 @@ class _SearchableDropdownState<T> extends State<SearchableDropdown<T>> {
           }
         },
       ),
+      filled: widget.decoration?.filled ?? true,
+      fillColor: widget.decoration?.fillColor ?? AppTheme.surface,
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(
+          color: AppTheme.divider,
+          width: 1.2,
+        ),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(
+          color: AppTheme.primary,
+          width: 2,
+        ),
+      ),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+      ),
+      contentPadding: widget.decoration?.contentPadding ??
+          const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
     );
 
     return CompositedTransformTarget(
@@ -3311,6 +3512,12 @@ class _SearchableDropdownState<T> extends State<SearchableDropdown<T>> {
         controller: _controller,
         focusNode: _focusNode,
         decoration: inputDecoration,
+        cursorColor: AppTheme.primary,
+        style: GoogleFonts.plusJakartaSans(
+          fontSize: 14,
+          fontWeight: FontWeight.w500,
+          color: AppTheme.textPrimary,
+        ),
         onTap: () {
           if (!_isDropdownOpen) {
             _showDropdown();
@@ -3632,10 +3839,22 @@ class _ScheduleVisitSheetState extends State<_ScheduleVisitSheet> {
       );
     }
 
+    final existingBillingRecord = _billingRecordForVisit(patient, visitAt);
     final nextVisitId = patient.nextVisitAt == visitAt.toIso8601String() &&
             patient.nextVisitId.isNotEmpty
         ? patient.nextVisitId
-        : _generateVisitId(patient.id, visitAt);
+        : existingBillingRecord?.id ?? _generateVisitId(patient.id, visitAt);
+
+    final updatedBillingRecords = existingBillingRecord == null
+        ? patient.billingRecords
+        : patient.billingRecords.map((record) {
+            if (record.id != existingBillingRecord.id) return record;
+            return record.copyWith(
+              visitAt: visitAt.toIso8601String(),
+              doctorName: doctor,
+              amount: record.isPaid ? record.amount : sessionAmount,
+            );
+          }).toList();
 
     final updatedPatient = patient.copyWith(
       nextVisitAt: visitAt.toIso8601String(),
@@ -3646,6 +3865,7 @@ class _ScheduleVisitSheetState extends State<_ScheduleVisitSheet> {
       estimateNotes: _notesController.text.trim(),
       caseMedia: List.unmodifiable(_caseMedia),
       prescriptions: List.unmodifiable(_prescriptions),
+      billingRecords: List.unmodifiable(updatedBillingRecords),
     );
 
     Navigator.pop(context, updatedPatient);
@@ -3813,15 +4033,18 @@ class _ScheduleVisitSheetState extends State<_ScheduleVisitSheet> {
         selectedPatient == null ? 0 : _maxSessionAmountFor(selectedPatient);
     final editingPatient = widget.initialPatient;
     final visitPaid = editingPatient != null &&
-        editingPatient.billingRecords.any((record) {
-          if (editingPatient.nextVisitId.isNotEmpty) {
-            return record.id == editingPatient.nextVisitId && record.isPaid;
-          }
+        (() {
           final visitAt = _parseVisitDateTime(editingPatient);
-          return visitAt != null &&
-              record.isPaid &&
-              record.visitAt == visitAt.toIso8601String();
-        });
+          if (visitAt == null) return false;
+          return editingPatient.billingRecords.any((record) {
+            return _doesBillingRecordApplyToVisit(
+                  editingPatient,
+                  record,
+                  visitAt,
+                ) &&
+                record.isPaid;
+          });
+        })();
 
     return Padding(
       padding: EdgeInsets.only(bottom: bottomInset),
@@ -3930,13 +4153,15 @@ class _ScheduleVisitSheetState extends State<_ScheduleVisitSheet> {
                 const Gap(12),
                 TextFormField(
                   controller: _sessionAmountController,
-                  readOnly: selectedPatient != null && _isVisitBilled(selectedPatient, _selectedDate),
+                  readOnly: selectedPatient != null &&
+                      _isVisitBilled(selectedPatient, _selectedDate),
                   keyboardType: TextInputType.number,
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                   textInputAction: TextInputAction.done,
                   decoration: InputDecoration(
                     labelText: 'Session Amount',
-                    hintText: selectedPatient != null && _isVisitBilled(selectedPatient, _selectedDate)
+                    hintText: selectedPatient != null &&
+                            _isVisitBilled(selectedPatient, _selectedDate)
                         ? 'Amount already billed'
                         : 'Amount patient will pay this visit',
                     prefixIcon: const Icon(Icons.payments_outlined),
@@ -4199,6 +4424,7 @@ class _AddPatientSheetState extends State<_AddPatientSheet> {
   final _customTreatmentController = TextEditingController();
   String? _selectedTreatmentDropdown;
   final List<String> _selectedTreatments = [];
+  final Set<String> _selectedToothNumbers = {};
 
   String _gender = 'Female';
   final List<String> _selectedDiagnoses = [];
@@ -4258,6 +4484,8 @@ class _AddPatientSheetState extends State<_AddPatientSheet> {
     _gender = patient.gender;
     _selectedDiagnoses.addAll(patient.diagnoses);
     _selectedTreatments.addAll(patient.treatments);
+    _selectedToothNumbers
+        .addAll(patient.toothRecords.map((record) => record.toothNumber));
     _agreedConsentConditions
       ..clear()
       ..addAll(
@@ -4323,6 +4551,206 @@ class _AddPatientSheetState extends State<_AddPatientSheet> {
     });
   }
 
+  void _toggleTooth(String toothNumber) {
+    setState(() {
+      if (_selectedToothNumbers.contains(toothNumber)) {
+        _selectedToothNumbers.remove(toothNumber);
+      } else {
+        _selectedToothNumbers.add(toothNumber);
+      }
+    });
+  }
+
+  Widget _buildToothSelector() {
+    final selectedCount = _selectedToothNumbers.length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Select teeth for treatment',
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: Responsive.fontSize(context, 13),
+            fontWeight: FontWeight.w600,
+            color: AppTheme.textSecondary,
+          ),
+        ),
+        const Gap(10),
+        Row(
+          children: [
+            Expanded(
+              child: ElevatedButton.icon(
+                onPressed: _openToothSelectionSheet,
+                icon: const Icon(Icons.medical_services_outlined),
+                label: Text(
+                  selectedCount > 0
+                      ? 'Edit selected teeth ($selectedCount)'
+                      : 'Select teeth',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppTheme.primary,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  elevation: 0,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Future<void> _openToothSelectionSheet() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (_) {
+        final toothNumbers =
+            List<String>.generate(32, (index) => '${index + 1}');
+        return Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.viewInsetsOf(context).bottom,
+          ),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(24, 18, 24, 24),
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppTheme.divider,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                  ),
+                ),
+                const Gap(18),
+                Text(
+                  'Tooth Map',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: Responsive.fontSize(context, 18),
+                    fontWeight: FontWeight.w800,
+                    color: AppTheme.textPrimary,
+                  ),
+                ),
+                const Gap(6),
+                Text(
+                  'Tap each tooth to include or remove it from treatment.',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: Responsive.fontSize(context, 13),
+                    color: AppTheme.textSecondary,
+                  ),
+                ),
+                const Gap(16),
+                GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: toothNumbers.length,
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 8,
+                    mainAxisSpacing: 8,
+                    crossAxisSpacing: 8,
+                    childAspectRatio: 1,
+                  ),
+                  itemBuilder: (context, index) {
+                    final tooth = toothNumbers[index];
+                    final selected = _selectedToothNumbers.contains(tooth);
+                    return AnimatedScale(
+                      scale: selected ? 1.05 : 1,
+                      duration: const Duration(milliseconds: 180),
+                      child: GestureDetector(
+                        onTap: () => _toggleTooth(tooth),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: selected
+                                ? AppTheme.primary
+                                : AppTheme.primaryLight,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: selected
+                                  ? AppTheme.primary
+                                  : AppTheme.divider,
+                              width: selected ? 1.5 : 1,
+                            ),
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            tooth,
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: selected
+                                  ? Colors.white
+                                  : AppTheme.textPrimary,
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                const Gap(16),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.pop(context),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.primary,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      elevation: 0,
+                    ),
+                    child: Text(
+                      'Done',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: Responsive.fontSize(context, 14),
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  List<ToothRecord> _buildToothRecords(Patient? existingPatient) {
+    final existingMap = <String, ToothRecord>{
+      for (final record
+          in existingPatient?.toothRecords ?? const <ToothRecord>[])
+        record.toothNumber: record,
+    };
+
+    return _selectedToothNumbers.map((toothNumber) {
+      final existing = existingMap[toothNumber];
+      return existing ??
+          ToothRecord(
+            toothNumber: toothNumber,
+            status: 'Planned',
+            treatment: '',
+          );
+    }).toList();
+  }
+
   void _addCustomDiagnosis() {
     final diagnosis = _customDiagnosisController.text.trim();
     if (diagnosis.isEmpty) return;
@@ -4385,7 +4813,7 @@ class _AddPatientSheetState extends State<_AddPatientSheet> {
       nextVisitAmount: existingPatient?.nextVisitAmount ?? 0,
       billingRecords: existingPatient?.billingRecords ?? const [],
       timelineEntries: existingPatient?.timelineEntries ?? const [],
-      toothRecords: existingPatient?.toothRecords ?? const [],
+      toothRecords: _buildToothRecords(existingPatient),
       caseMedia: existingPatient?.caseMedia ?? const [],
       prescriptions: existingPatient?.prescriptions ?? const [],
       estimateNotes: existingPatient?.estimateNotes ?? '',
@@ -4620,6 +5048,32 @@ class _AddPatientSheetState extends State<_AddPatientSheet> {
                           onDeleted: () => _removeTreatment(treatment),
                           backgroundColor: AppTheme.primaryLight,
                           side: BorderSide(color: AppTheme.primaryBorder),
+                        );
+                      }).toList(),
+                    ),
+                  ],
+
+                  const Gap(16),
+                  const _SectionLabel(title: 'Tooth Map'),
+                  const Gap(10),
+                  _buildToothSelector(),
+                  if (_selectedToothNumbers.isNotEmpty) ...[
+                    const Gap(10),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: _selectedToothNumbers.map((tooth) {
+                        return Chip(
+                          label: Text(
+                            tooth,
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                            ),
+                          ),
+                          backgroundColor: AppTheme.primary,
+                          onDeleted: () => _toggleTooth(tooth),
                         );
                       }).toList(),
                     ),
@@ -5641,7 +6095,8 @@ class _PatientDetailScreenState extends State<_PatientDetailScreen> {
           onSaveConsent: (consentForm) {
             // Handle consent form saved
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Consent form created successfully')),
+              const SnackBar(
+                  content: Text('Consent form created successfully')),
             );
           },
         ),
@@ -6204,7 +6659,8 @@ class _PrescriptionSheetState extends State<_PrescriptionSheet> {
 
   void _addPrescription() {
     setState(() {
-      _prescriptions.add(const PrescriptionItem(medicine: '', dose: '', instructions: ''));
+      _prescriptions.add(
+          const PrescriptionItem(medicine: '', dose: '', instructions: ''));
     });
   }
 
@@ -6244,10 +6700,14 @@ class _PrescriptionSheetState extends State<_PrescriptionSheet> {
                   Expanded(
                     child: SearchableDropdown<String>(
                       value: prescription.medicine,
-                      items: _medicines.map((m) => DropdownMenuItem(value: m, child: Text(m))).toList(),
+                      items: _medicines
+                          .map(
+                              (m) => DropdownMenuItem(value: m, child: Text(m)))
+                          .toList(),
                       onChanged: (value) {
                         if (value != null) {
-                          _updatePrescription(index, prescription.copyWith(medicine: value));
+                          _updatePrescription(
+                              index, prescription.copyWith(medicine: value));
                         }
                       },
                       decoration: const InputDecoration(
@@ -6265,7 +6725,8 @@ class _PrescriptionSheetState extends State<_PrescriptionSheet> {
                       );
                       if (newMedicine != null) {
                         _addMedicine(newMedicine);
-                        _updatePrescription(index, prescription.copyWith(medicine: newMedicine));
+                        _updatePrescription(index,
+                            prescription.copyWith(medicine: newMedicine));
                       }
                     },
                   ),
@@ -6279,7 +6740,8 @@ class _PrescriptionSheetState extends State<_PrescriptionSheet> {
               TextFormField(
                 initialValue: prescription.dose,
                 onChanged: (value) {
-                  _updatePrescription(index, prescription.copyWith(dose: value));
+                  _updatePrescription(
+                      index, prescription.copyWith(dose: value));
                 },
                 decoration: const InputDecoration(
                   labelText: 'Dose',
@@ -6290,7 +6752,8 @@ class _PrescriptionSheetState extends State<_PrescriptionSheet> {
               TextFormField(
                 initialValue: prescription.instructions,
                 onChanged: (value) {
-                  _updatePrescription(index, prescription.copyWith(instructions: value));
+                  _updatePrescription(
+                      index, prescription.copyWith(instructions: value));
                 },
                 decoration: const InputDecoration(
                   labelText: 'Instructions',
@@ -6710,11 +7173,13 @@ class _BillingTabState extends State<_BillingTab> {
       if (visitDate == null) return false;
 
       if (_startDate != null) {
-        final start = DateTime(_startDate!.year, _startDate!.month, _startDate!.day);
+        final start =
+            DateTime(_startDate!.year, _startDate!.month, _startDate!.day);
         if (visitDate.isBefore(start)) return false;
       }
       if (_endDate != null) {
-        final end = DateTime(_endDate!.year, _endDate!.month, _endDate!.day, 23, 59, 59);
+        final end = DateTime(
+            _endDate!.year, _endDate!.month, _endDate!.day, 23, 59, 59);
         if (visitDate.isAfter(end)) return false;
       }
 
@@ -6983,10 +7448,12 @@ class _BillingFilterSheetState extends State<_BillingFilterSheet> {
   }
 
   void _applyFilter() {
-    Navigator.pop(context, _BillingFilterResult(
-      startDate: _startDate,
-      endDate: _endDate,
-    ));
+    Navigator.pop(
+        context,
+        _BillingFilterResult(
+          startDate: _startDate,
+          endDate: _endDate,
+        ));
   }
 
   @override
@@ -7032,7 +7499,9 @@ class _BillingFilterSheetState extends State<_BillingFilterSheet> {
                     : 'Select start date',
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: Responsive.fontSize(context, 14),
-                  color: _startDate != null ? AppTheme.textPrimary : AppTheme.textSecondary,
+                  color: _startDate != null
+                      ? AppTheme.textPrimary
+                      : AppTheme.textSecondary,
                 ),
               ),
             ),
@@ -7063,7 +7532,9 @@ class _BillingFilterSheetState extends State<_BillingFilterSheet> {
                     : 'Select end date',
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: Responsive.fontSize(context, 14),
-                  color: _endDate != null ? AppTheme.textPrimary : AppTheme.textSecondary,
+                  color: _endDate != null
+                      ? AppTheme.textPrimary
+                      : AppTheme.textSecondary,
                 ),
               ),
             ),
@@ -7455,38 +7926,48 @@ class _MeTabState extends State<_MeTab> {
       builder: (_) => _SimpleInfoSheet(
         title: 'Help & Support',
         icon: Icons.help_outline_rounded,
-        message:
-            'Need help with account access, backup/import, or patient data? Contact clinic support using the options below.',
+        message: AppConfig.current.helpSupportMessage,
         actions: [
           _SupportActionButton(
             icon: Icons.email_outlined,
             label: 'Email Support',
             uri: Uri(
               scheme: 'mailto',
-              path: 'support@alafdental.app',
-              queryParameters: {'subject': 'ALAF DENTAL CARE support request'},
+              path: AppConfig.current.supportEmail,
+              queryParameters: {
+                'subject': AppConfig.current.supportEmailSubject
+              },
             ),
           ),
           const Gap(10),
           _SupportActionButton(
             icon: Icons.phone_outlined,
             label: 'Call Clinic Desk',
-            uri: Uri(scheme: 'tel', path: '+910000000000'),
+            uri: Uri(scheme: 'tel', path: AppConfig.current.supportPhone),
           ),
         ],
       ),
     );
   }
 
+  Future<void> _openClinicSettings(BuildContext context) async {
+    final updated = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => const ClinicSettingsScreen()),
+    );
+
+    if (updated == true && mounted) {
+      setState(() {});
+    }
+  }
+
   Future<void> _openAboutSheet(BuildContext context) async {
     await showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
-      builder: (_) => const _SimpleInfoSheet(
-        title: 'About ALAF DENTAL CARE',
+      builder: (_) => _SimpleInfoSheet(
+        title: 'About ${AppConfig.current.appName}',
         icon: Icons.info_outline_rounded,
-        message:
-            'ALAF DENTAL CARE helps manage patients, visits, staff availability, clinical notes, and billing drafts from one mobile workspace.',
+        message: AppConfig.current.aboutMessage,
       ),
     );
   }
@@ -7577,13 +8058,18 @@ class _MeTabState extends State<_MeTab> {
                 onTap: () => unawaited(widget.onImportData()),
               ),
               _MenuItem(
+                icon: Icons.settings_outlined,
+                label: 'Clinic Settings',
+                onTap: () => _openClinicSettings(context),
+              ),
+              _MenuItem(
                 icon: Icons.help_outline_rounded,
                 label: 'Help & Support',
                 onTap: () => _openHelpSupportSheet(context),
               ),
               _MenuItem(
                 icon: Icons.info_outline_rounded,
-                label: 'About ALAF DENTAL CARE',
+                label: 'About ${AppConfig.current.appName}',
                 onTap: () => _openAboutSheet(context),
               ),
             ],
@@ -7614,7 +8100,7 @@ class _MeTabState extends State<_MeTab> {
           ).animate(delay: 220.ms).fadeIn(duration: 400.ms),
           const Gap(8),
           Text(
-            'ALAF DENTAL CARE',
+            AppConfig.current.appName,
             style: GoogleFonts.plusJakartaSans(
               fontSize: 11,
               color: AppTheme.textMuted,
@@ -9356,7 +9842,8 @@ class _PatientCard extends StatelessWidget {
                         CircleAvatar(
                           radius: 26,
                           backgroundColor: AppTheme.divider,
-                          backgroundImage: patient.avatarUrl != null && patient.avatarUrl!.isNotEmpty
+                          backgroundImage: patient.avatarUrl != null &&
+                                  patient.avatarUrl!.isNotEmpty
                               ? Image.network(
                                   patient.avatarUrl!,
                                   cacheHeight: 104,
@@ -9364,7 +9851,8 @@ class _PatientCard extends StatelessWidget {
                                   filterQuality: FilterQuality.medium,
                                 ).image
                               : null,
-                          child: (patient.avatarUrl == null || patient.avatarUrl!.isEmpty)
+                          child: (patient.avatarUrl == null ||
+                                  patient.avatarUrl!.isEmpty)
                               ? Text(
                                   patient.name.trim().isEmpty
                                       ? '?'
@@ -9388,7 +9876,8 @@ class _PatientCard extends StatelessWidget {
                                   ? const Color(0xFF22C55E)
                                   : const Color(0xFFF59E0B),
                               shape: BoxShape.circle,
-                              border: Border.all(color: Colors.white, width: 1.5),
+                              border:
+                                  Border.all(color: Colors.white, width: 1.5),
                             ),
                           ),
                         ),
@@ -9420,12 +9909,14 @@ class _PatientCard extends StatelessWidget {
                     ),
                     if (patient.isLinked) ...[
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 4),
                         decoration: BoxDecoration(
                           color: const Color(0xFFEEFDF4),
                           borderRadius: BorderRadius.circular(6),
                           border: Border.all(
-                            color: const Color(0xFF22C55E).withValues(alpha: 0.3),
+                            color:
+                                const Color(0xFF22C55E).withValues(alpha: 0.3),
                           ),
                         ),
                         child: Row(
@@ -9460,7 +9951,8 @@ class _PatientCard extends StatelessWidget {
                       runSpacing: 6,
                       children: patient.treatments.take(3).map((t) {
                         return Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 4),
                           decoration: BoxDecoration(
                             color: AppTheme.primaryLight,
                             borderRadius: BorderRadius.circular(6),
@@ -9482,13 +9974,15 @@ class _PatientCard extends StatelessWidget {
                   Divider(color: AppTheme.divider, height: 1),
                   const Gap(12),
                 ],
-                if (patient.finalizedTreatmentAmount > 0 || patient.billingRecords.isNotEmpty) ...[
+                if (patient.finalizedTreatmentAmount > 0 ||
+                    patient.billingRecords.isNotEmpty) ...[
                   Row(
                     children: [
                       Expanded(
                         child: _MiniAmountBlock(
                           label: 'FINALIZED',
-                          value: _formatCurrency(patient.finalizedTreatmentAmount),
+                          value:
+                              _formatCurrency(patient.finalizedTreatmentAmount),
                         ),
                       ),
                       Expanded(

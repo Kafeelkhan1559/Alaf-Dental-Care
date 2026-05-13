@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:typed_data';
-import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
 import 'package:gap/gap.dart';
@@ -9,7 +8,6 @@ import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:signature/signature.dart';
-import 'package:device_info_plus/device_info_plus.dart';
 
 import '../models/consent_form.dart';
 import '../theme/app_theme.dart';

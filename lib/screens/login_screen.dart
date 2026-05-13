@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../models/user_role.dart';
 import '../services/auth_service.dart';
+import '../models/app_config.dart';
 import '../theme/app_theme.dart';
 import '../utils/responsive.dart';
 import '../widgets/dental_logo.dart';
@@ -127,14 +128,17 @@ class _LoginScreenState extends State<LoginScreen> {
                   children: [
                     Gap(Responsive.size(context, isTabletOrUp ? 44 : 30)),
                     Center(
-                      child: DentalLogo(size: Responsive.size(context, 92)),
+                      child: DentalLogo(
+                        size: Responsive.size(context, 92),
+                        imagePath: AppConfig.current.clinicLogoPath,
+                      ),
                     )
                         .animate()
                         .fadeIn(duration: 500.ms)
                         .scale(begin: const Offset(0.86, 0.86)),
                     Gap(Responsive.size(context, 18)),
                     Text(
-                      'ALAF DENTAL CARE',
+                      AppConfig.current.appName,
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: Responsive.fontSize(context, 13),
                         fontWeight: FontWeight.w900,

@@ -5,7 +5,6 @@ import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:gap/gap.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:intl/intl.dart';
 
 import '../models/consent_form.dart';
 import '../theme/app_theme.dart';
@@ -61,7 +60,8 @@ class _PublicConsentSigningPageState extends State<PublicConsentSigningPage> {
         return;
       }
 
-      final form = ConsentForm.fromJson({...snapshot.data()!, 'id': snapshot.id});
+      final form =
+          ConsentForm.fromJson({...snapshot.data()!, 'id': snapshot.id});
 
       // Check expiry
       if (form.expiresAt.isBefore(DateTime.now())) {

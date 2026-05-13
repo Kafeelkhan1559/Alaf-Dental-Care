@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 
 // ─── Helper Functions ────────────────────────────────────────────────────────
@@ -21,10 +19,6 @@ int? _availabilityMinutesFromJson(dynamic value) {
   return minutes;
 }
 
-DateTime? _parseVisitDateTime(Patient patient) {
-  return patient.visitDateTime;
-}
-
 DateTime _dateOnly(DateTime date) {
   return DateTime(date.year, date.month, date.day);
 }
@@ -39,13 +33,7 @@ DateTime _combineDateAndTime(DateTime date, TimeOfDay time) {
   return DateTime(date.year, date.month, date.day, time.hour, time.minute);
 }
 
-bool _isFutureSlot(DateTime date, TimeOfDay slot) {
-  return _combineDateAndTime(date, slot).isAfter(DateTime.now());
-}
-
 int _minutesFromTime(TimeOfDay time) => time.hour * 60 + time.minute;
-
-String _formatCurrency(int amount) => 'INR $amount';
 
 // ─── Constants ──────────────────────────────────────────────────────────────
 
@@ -63,16 +51,7 @@ const int _defaultAvailabilityStartMinutes = 9 * 60;
 const int _defaultAvailabilityEndMinutes = 18 * 60;
 const int _staffAvailabilityEarliestMinutes = 0;
 const int _staffAvailabilityLatestMinutes = 24 * 60;
-const int _staffAvailabilityStepMinutes = 15;
 const int _clinicSlotDurationMinutes = 60;
-
-const List<String> _defaultConsentConditions = [
-  'I confirm that the information provided is accurate.',
-  'I consent to dental examination, diagnosis, and treatment planning.',
-  'I understand treatment benefits, risks, alternatives, and estimated costs.',
-  'I consent to prescriptions, X-rays, photos, and records needed for care.',
-  'I agree to clinic privacy, billing, and appointment policies.',
-];
 
 // ─── Patient Model ───────────────────────────────────────────────────────────
 

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
@@ -8,11 +10,13 @@ class DentalLogo extends StatefulWidget {
     required this.size,
     this.compact = false,
     this.animated = false,
+    this.imagePath,
   });
 
   final double size;
   final bool compact;
   final bool animated;
+  final String? imagePath;
 
   static const assetPath =
       'assets/icon/dental-clinic-logo-template-dental-care-logo-designs-tooth-teeth-smile-dentist-logo-vector.jpg';
@@ -59,6 +63,31 @@ class _DentalLogoState extends State<DentalLogo>
     final size = widget.size;
     final radius = widget.compact ? size * 0.24 : size * 0.28;
 
+    final imageWidget = widget.imagePath != null && widget.imagePath!.isNotEmpty
+        ? Image.file(
+            File(widget.imagePath!),
+            width: size,
+            height: size,
+            fit: BoxFit.cover,
+            alignment: Alignment.center,
+            errorBuilder: (context, error, stackTrace) {
+              return Image.asset(
+                DentalLogo.assetPath,
+                width: size,
+                height: size,
+                fit: BoxFit.cover,
+                alignment: Alignment.center,
+              );
+            },
+          )
+        : Image.asset(
+            DentalLogo.assetPath,
+            width: size,
+            height: size,
+            fit: BoxFit.cover,
+            alignment: Alignment.center,
+          );
+
     return Container(
       width: size,
       height: size,
@@ -79,13 +108,7 @@ class _DentalLogoState extends State<DentalLogo>
         children: [
           ClipRRect(
             borderRadius: BorderRadius.circular(radius * 0.9),
-            child: Image.asset(
-              DentalLogo.assetPath,
-              width: size,
-              height: size,
-              fit: BoxFit.cover,
-              alignment: Alignment.center,
-            ),
+            child: imageWidget,
           ),
           if (widget.animated)
             ClipRRect(

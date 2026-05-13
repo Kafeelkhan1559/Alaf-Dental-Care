@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../models/user_role.dart';
 import '../theme/app_theme.dart';
 import '../utils/responsive.dart';
+import '../models/app_config.dart';
 import '../widgets/dental_logo.dart';
 import 'login_screen.dart';
 
@@ -68,13 +69,16 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Gap(Responsive.size(context, isTabletOrUp ? 64 : 48)),
-                    DentalLogo(size: Responsive.size(context, 78))
+                    DentalLogo(
+                      size: Responsive.size(context, 78),
+                      imagePath: AppConfig.current.clinicLogoPath,
+                    )
                         .animate()
                         .fadeIn(duration: 500.ms)
                         .scale(begin: const Offset(0.8, 0.8)),
                     Gap(Responsive.size(context, 22)),
                     Text(
-                      'ALAF DENTAL CARE',
+                      AppConfig.current.appName,
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: Responsive.fontSize(context, 12),
                         color: AppTheme.primaryDark,

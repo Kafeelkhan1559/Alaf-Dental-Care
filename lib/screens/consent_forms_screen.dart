@@ -1,14 +1,11 @@
-import 'dart:convert';
-import 'dart:typed_data';
-
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:gap/gap.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
-import 'package:device_info_plus/device_info_plus.dart';
 
+import '../models/app_config.dart';
 import '../models/consent_form.dart';
 import '../models/patient.dart';
 import '../theme/app_theme.dart';
@@ -40,7 +37,8 @@ class _ConsentFormsScreenState extends State<ConsentFormsScreen> {
       id: 'template-root-canal',
       title: 'Root Canal Treatment Consent',
       treatmentType: 'Root Canal Treatment',
-      content: '''I hereby consent to undergo root canal treatment as recommended by the dentist.
+      content:
+          '''I hereby consent to undergo root canal treatment as recommended by the dentist.
 
 I understand that:
 1. Root canal treatment is performed to remove infected or damaged pulp from inside the tooth
@@ -65,7 +63,8 @@ I have been given the opportunity to ask questions and understand the procedure.
       id: 'template-extraction',
       title: 'Tooth Extraction Consent',
       treatmentType: 'Tooth Extraction',
-      content: '''I hereby consent to have the tooth (or teeth) extracted as recommended by the dentist.
+      content:
+          '''I hereby consent to have the tooth (or teeth) extracted as recommended by the dentist.
 
 I understand that:
 1. The tooth requires extraction due to decay, infection, or other dental issues
@@ -91,7 +90,8 @@ I have been informed of alternatives to extraction and choose to proceed.''',
       id: 'template-implant',
       title: 'Dental Implant Consent',
       treatmentType: 'Dental Implant',
-      content: '''I hereby consent to undergo dental implant placement as discussed.
+      content:
+          '''I hereby consent to undergo dental implant placement as discussed.
 
 I understand that:
 1. Dental implant is a surgical procedure to replace missing tooth/teeth
@@ -189,7 +189,8 @@ I accept full responsibility for the outcomes of this elective procedure.''',
               style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w600),
             ),
             const Gap(8),
-            const Text('• Generated with patient details\n• Assigned a unique share link\n• Ready to send to patient'),
+            const Text(
+                '• Generated with patient details\n• Assigned a unique share link\n• Ready to send to patient'),
           ],
         ),
         actions: [
@@ -213,7 +214,10 @@ I accept full responsibility for the outcomes of this elective procedure.''',
 
       final now = DateTime.now();
       final formId = FirebaseFirestore.instance.collection('_').doc().id;
-      final shareLink = 'https://alaf.app/consent/$formId';
+      final shareLink = AppConfig.current.consentShareLink(
+        userUid: user.uid,
+        consentId: formId,
+      );
 
       final form = ConsentForm(
         id: formId,
@@ -378,8 +382,8 @@ I accept full responsibility for the outcomes of this elective procedure.''',
                                         child: Text(
                                           form.title,
                                           style: GoogleFonts.plusJakartaSans(
-                                            fontSize:
-                                                Responsive.fontSize(context, 13),
+                                            fontSize: Responsive.fontSize(
+                                                context, 13),
                                             fontWeight: FontWeight.w600,
                                             color: AppTheme.textPrimary,
                                           ),
@@ -391,15 +395,16 @@ I accept full responsibility for the outcomes of this elective procedure.''',
                                           vertical: 4,
                                         ),
                                         decoration: BoxDecoration(
-                                          color: statusColor.withOpacity(0.1),
+                                          color: statusColor
+                                              .withAlpha((0.1 * 255).round()),
                                           borderRadius:
                                               BorderRadius.circular(8),
                                         ),
                                         child: Text(
                                           form.status.toUpperCase(),
                                           style: GoogleFonts.plusJakartaSans(
-                                            fontSize:
-                                                Responsive.fontSize(context, 10),
+                                            fontSize: Responsive.fontSize(
+                                                context, 10),
                                             fontWeight: FontWeight.w700,
                                             color: statusColor,
                                           ),
