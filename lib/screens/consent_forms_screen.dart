@@ -34,105 +34,97 @@ class _ConsentFormsScreenState extends State<ConsentFormsScreen> {
 
   static final List<ConsentTemplate> _defaultTemplates = [
     ConsentTemplate(
-      id: 'template-root-canal',
-      title: 'Root Canal Treatment Consent',
-      treatmentType: 'Root Canal Treatment',
+      id: 'template-general-treatment',
+      title: 'General Treatment Consent',
+      treatmentType: 'General Treatment',
       content:
-          '''I hereby consent to undergo root canal treatment as recommended by the dentist.
+          '''I hereby consent to undergo treatment as recommended by the clinician.
 
 I understand that:
-1. Root canal treatment is performed to remove infected or damaged pulp from inside the tooth
-2. The procedure may require one or more appointments
-3. Success rate is typically 90-95%
-4. Pain relief may be experienced after the procedure
-5. The tooth may require a crown or permanent restoration after treatment
-6. There are risks including but not limited to:
-   - Incomplete removal of infected tissue
-   - Damage to the tooth root
-   - Swelling or infection post-treatment
-   - Need for re-treatment or extraction
+1. Treatment is recommended based on my clinical condition and care needs
+2. The treatment may require one or more appointments
+3. Expected benefits, risks, and alternatives have been explained
+4. Results may vary based on individual health factors
+5. Follow-up care may be required after treatment
+6. Possible risks include discomfort, side effects, infection, or need for further care
 
 I have been given the opportunity to ask questions and understand the procedure.''',
       sections: [
         'Alternative treatments have been discussed with me.',
         'I understand the risks and benefits of this treatment.',
-        'I consent to local anesthesia being administered.',
+        'I consent to clinically necessary care being provided.',
       ],
     ),
     ConsentTemplate(
-      id: 'template-extraction',
-      title: 'Tooth Extraction Consent',
-      treatmentType: 'Tooth Extraction',
-      content:
-          '''I hereby consent to have the tooth (or teeth) extracted as recommended by the dentist.
+      id: 'template-minor-procedure',
+      title: 'Minor Procedure Consent',
+      treatmentType: 'Minor Procedure',
+      content: '''I hereby consent to undergo the recommended procedure.
 
 I understand that:
-1. The tooth requires extraction due to decay, infection, or other dental issues
-2. Local or general anesthesia will be administered
-3. The extraction procedure may take 15-30 minutes
-4. Post-operative care instructions must be followed strictly
+1. The procedure is recommended for my current health condition
+2. Local anesthesia, medicines, or supportive care may be used if needed
+3. Procedure time and recovery can vary
+4. Post-procedure care instructions must be followed strictly
 5. Possible risks and complications include:
-   - Pain, swelling, or bruising
-   - Dry socket (if blood clot is dislodged)
+   - Pain, swelling, bruising, or bleeding
    - Infection
-   - Nerve damage (temporary or permanent)
-   - Sinus perforation (if upper tooth)
-6. Replacement options will be discussed after healing
+   - Allergic reaction or medicine side effects
+   - Need for additional treatment
+6. Follow-up options will be discussed after the procedure
 
-I have been informed of alternatives to extraction and choose to proceed.''',
+I have been informed of alternatives and choose to proceed.''',
       sections: [
-        'I will follow all post-extraction care instructions.',
-        'I understand the healing period is typically 7-10 days.',
-        'I consent to anesthesia and all necessary procedures.',
+        'I will follow all post-procedure care instructions.',
+        'I understand recovery time may vary.',
+        'I consent to anesthesia, medicines, and necessary procedure steps.',
       ],
     ),
     ConsentTemplate(
-      id: 'template-implant',
-      title: 'Dental Implant Consent',
-      treatmentType: 'Dental Implant',
+      id: 'template-diagnostics',
+      title: 'Diagnostic Test Consent',
+      treatmentType: 'Diagnostic Test',
       content:
-          '''I hereby consent to undergo dental implant placement as discussed.
+          '''I hereby consent to undergo the recommended diagnostic tests or imaging.
 
 I understand that:
-1. Dental implant is a surgical procedure to replace missing tooth/teeth
-2. The procedure involves implant placement, osseointegration (3-6 months), and crown placement
-3. Success rates are 95%+ with proper care
-4. Multiple appointments and follow-ups will be required
+1. Tests or imaging help the clinician diagnose and plan care
+2. The test may involve samples, scans, measurements, or clinical photographs
+3. Results may require interpretation and additional follow-up
+4. Multiple tests or repeat testing may be required
 5. Potential risks include:
-   - Infection or implant failure
-   - Nerve or blood vessel damage
-   - Sinus problems (upper implants)
-   - Allergic reactions
-   - Implant rejection
-6. Proper oral hygiene is essential for implant longevity
+   - Minor discomfort
+   - Allergic reaction to contrast or materials, where applicable
+   - Incidental findings requiring further evaluation
+6. My records will be handled according to clinic privacy practices
 
-I have discussed all alternatives and choose to proceed with implant therapy.''',
+I have discussed the test purpose and choose to proceed.''',
       sections: [
-        'I understand the long-term commitment to oral hygiene.',
-        'I will attend all required follow-up appointments.',
-        'I consent to the surgical procedure and anesthesia.',
+        'I understand why the diagnostic test is recommended.',
+        'I will attend required follow-up appointments.',
+        'I consent to clinically necessary tests or imaging.',
       ],
     ),
     ConsentTemplate(
-      id: 'template-cosmetic',
-      title: 'Cosmetic Dental Procedure Consent',
-      treatmentType: 'Cosmetic Procedure',
-      content: '''I hereby consent to undergo cosmetic dental treatment.
+      id: 'template-elective',
+      title: 'Elective Procedure Consent',
+      treatmentType: 'Elective Procedure',
+      content: '''I hereby consent to undergo an elective clinical procedure.
 
 I understand that:
-1. This procedure is elective and for cosmetic improvement
+1. This procedure is elective and intended for agreed clinical or personal goals
 2. Results are based on individual factors and may vary
 3. The procedure may require maintenance or replacement
 4. Possible side effects include temporary sensitivity or soreness
-5. The dentist has explained the expected outcome
+5. The clinician has explained the expected outcome
 
 I have realistic expectations and understand that perfection cannot be guaranteed.
 
 I accept full responsibility for the outcomes of this elective procedure.''',
       sections: [
-        'I have viewed before/after examples.',
-        'I understand the maintenance requirements.',
-        'I consent to this elective cosmetic procedure.',
+        'I understand the expected outcome and limitations.',
+        'I understand the follow-up or maintenance requirements.',
+        'I consent to this elective procedure.',
       ],
     ),
   ];
@@ -183,12 +175,12 @@ I accept full responsibility for the outcomes of this elective procedure.''',
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('Create consent form for ${widget.patient.name}?'),
-            const Gap(16),
+            Gap(Responsive.size(context, 16)),
             Text(
               'The form will be:',
               style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w600),
             ),
-            const Gap(8),
+            Gap(Responsive.size(context, 8)),
             const Text(
                 '• Generated with patient details\n• Assigned a unique share link\n• Ready to send to patient'),
           ],
@@ -274,183 +266,202 @@ I accept full responsibility for the outcomes of this elective procedure.''',
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
-          : SingleChildScrollView(
-              padding: EdgeInsets.all(hPad),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Create New Consent Form',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: Responsive.fontSize(context, 16),
-                      fontWeight: FontWeight.w700,
-                      color: AppTheme.textPrimary,
-                    ),
-                  ),
-                  const Gap(12),
-                  ..._defaultTemplates.map((template) {
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: Material(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(12),
-                        child: InkWell(
-                          onTap: () => _createConsentForm(template),
-                          borderRadius: BorderRadius.circular(12),
-                          child: Container(
-                            padding: const EdgeInsets.all(14),
-                            decoration: BoxDecoration(
-                              border: Border.all(color: AppTheme.divider),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  template.title,
-                                  style: GoogleFonts.plusJakartaSans(
-                                    fontSize: Responsive.fontSize(context, 13),
-                                    fontWeight: FontWeight.w600,
-                                    color: AppTheme.textPrimary,
-                                  ),
-                                ),
-                                const Gap(4),
-                                Text(
-                                  'Treatment: ${template.treatmentType}',
-                                  style: GoogleFonts.plusJakartaSans(
-                                    fontSize: Responsive.fontSize(context, 11),
-                                    color: AppTheme.textSecondary,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
+          : Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 960),
+                child: SingleChildScrollView(
+                  padding: EdgeInsets.all(hPad),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Create New Consent Form',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: Responsive.fontSize(context, 16),
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.textPrimary,
                         ),
                       ),
-                    );
-                  }),
-                  const Gap(24),
-                  Text(
-                    'Existing Consent Forms',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: Responsive.fontSize(context, 16),
-                      fontWeight: FontWeight.w700,
-                      color: AppTheme.textPrimary,
-                    ),
-                  ),
-                  const Gap(12),
-                  if (_consentForms.isEmpty)
-                    Center(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 32),
-                        child: Text(
-                          'No consent forms yet',
-                          style: GoogleFonts.plusJakartaSans(
-                            color: AppTheme.textSecondary,
-                          ),
-                        ),
-                      ),
-                    )
-                  else
-                    ..._consentForms.map((form) {
-                      final statusColor = form.status == 'signed'
-                          ? Colors.green
-                          : form.status == 'declined'
-                              ? Colors.red
-                              : AppTheme.primary;
-
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: Material(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(12),
-                          child: InkWell(
-                            onTap: () => _showFormDetails(form),
+                      Gap(Responsive.size(context, 12)),
+                      ..._defaultTemplates.map((template) {
+                        return Padding(
+                          padding: EdgeInsets.only(
+                              bottom: Responsive.size(context, 10)),
+                          child: Material(
+                            color: Colors.white,
                             borderRadius: BorderRadius.circular(12),
-                            child: Container(
-                              padding: const EdgeInsets.all(14),
-                              decoration: BoxDecoration(
-                                border: Border.all(color: AppTheme.divider),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          form.title,
-                                          style: GoogleFonts.plusJakartaSans(
-                                            fontSize: Responsive.fontSize(
-                                                context, 13),
-                                            fontWeight: FontWeight.w600,
-                                            color: AppTheme.textPrimary,
-                                          ),
-                                        ),
+                            child: InkWell(
+                              onTap: () => _createConsentForm(template),
+                              borderRadius: BorderRadius.circular(12),
+                              child: Container(
+                                padding: EdgeInsets.all(
+                                    Responsive.size(context, 14)),
+                                decoration: BoxDecoration(
+                                  border: Border.all(color: AppTheme.divider),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      template.title,
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize:
+                                            Responsive.fontSize(context, 13),
+                                        fontWeight: FontWeight.w600,
+                                        color: AppTheme.textPrimary,
                                       ),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 10,
-                                          vertical: 4,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: statusColor
-                                              .withAlpha((0.1 * 255).round()),
-                                          borderRadius:
-                                              BorderRadius.circular(8),
-                                        ),
-                                        child: Text(
-                                          form.status.toUpperCase(),
-                                          style: GoogleFonts.plusJakartaSans(
-                                            fontSize: Responsive.fontSize(
-                                                context, 10),
-                                            fontWeight: FontWeight.w700,
-                                            color: statusColor,
-                                          ),
-                                        ),
+                                    ),
+                                    Gap(Responsive.size(context, 4)),
+                                    Text(
+                                      'Treatment: ${template.treatmentType}',
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize:
+                                            Responsive.fontSize(context, 11),
+                                        color: AppTheme.textSecondary,
                                       ),
-                                    ],
-                                  ),
-                                  const Gap(8),
-                                  Row(
-                                    children: [
-                                      Icon(Icons.calendar_today,
-                                          size: 14,
-                                          color: AppTheme.textSecondary),
-                                      const Gap(4),
-                                      Text(
-                                        DateFormat('MMM dd, yyyy')
-                                            .format(form.createdAt),
-                                        style: GoogleFonts.plusJakartaSans(
-                                          fontSize:
-                                              Responsive.fontSize(context, 11),
-                                          color: AppTheme.textSecondary,
-                                        ),
-                                      ),
-                                      const Gap(16),
-                                      Icon(Icons.visibility,
-                                          size: 14,
-                                          color: AppTheme.textSecondary),
-                                      const Gap(4),
-                                      Text(
-                                        '${form.viewCount} views',
-                                        style: GoogleFonts.plusJakartaSans(
-                                          fontSize:
-                                              Responsive.fontSize(context, 11),
-                                          color: AppTheme.textSecondary,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
+                        );
+                      }),
+                      Gap(Responsive.size(context, 24)),
+                      Text(
+                        'Existing Consent Forms',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: Responsive.fontSize(context, 16),
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.textPrimary,
                         ),
-                      );
-                    }),
-                ],
+                      ),
+                      Gap(Responsive.size(context, 12)),
+                      if (_consentForms.isEmpty)
+                        Center(
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(
+                                vertical: Responsive.size(context, 32)),
+                            child: Text(
+                              'No consent forms yet',
+                              style: GoogleFonts.plusJakartaSans(
+                                color: AppTheme.textSecondary,
+                              ),
+                            ),
+                          ),
+                        )
+                      else
+                        ..._consentForms.map((form) {
+                          final statusColor = form.status == 'signed'
+                              ? Colors.green
+                              : form.status == 'declined'
+                                  ? Colors.red
+                                  : AppTheme.primary;
+
+                          return Padding(
+                            padding: EdgeInsets.only(
+                                bottom: Responsive.size(context, 10)),
+                            child: Material(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(12),
+                              child: InkWell(
+                                onTap: () => _showFormDetails(form),
+                                borderRadius: BorderRadius.circular(12),
+                                child: Container(
+                                  padding: EdgeInsets.all(
+                                      Responsive.size(context, 14)),
+                                  decoration: BoxDecoration(
+                                    border: Border.all(color: AppTheme.divider),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              form.title,
+                                              style:
+                                                  GoogleFonts.plusJakartaSans(
+                                                fontSize: Responsive.fontSize(
+                                                    context, 13),
+                                                fontWeight: FontWeight.w600,
+                                                color: AppTheme.textPrimary,
+                                              ),
+                                            ),
+                                          ),
+                                          Container(
+                                            padding: EdgeInsets.symmetric(
+                                              horizontal:
+                                                  Responsive.size(context, 10),
+                                              vertical:
+                                                  Responsive.size(context, 4),
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: statusColor.withAlpha(
+                                                  (0.1 * 255).round()),
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                            ),
+                                            child: Text(
+                                              form.status.toUpperCase(),
+                                              style:
+                                                  GoogleFonts.plusJakartaSans(
+                                                fontSize: Responsive.fontSize(
+                                                    context, 10),
+                                                fontWeight: FontWeight.w700,
+                                                color: statusColor,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      Gap(Responsive.size(context, 8)),
+                                      Row(
+                                        children: [
+                                          Icon(Icons.calendar_today,
+                                              size:
+                                                  Responsive.size(context, 14),
+                                              color: AppTheme.textSecondary),
+                                          Gap(Responsive.size(context, 4)),
+                                          Text(
+                                            DateFormat('MMM dd, yyyy')
+                                                .format(form.createdAt),
+                                            style: GoogleFonts.plusJakartaSans(
+                                              fontSize: Responsive.fontSize(
+                                                  context, 11),
+                                              color: AppTheme.textSecondary,
+                                            ),
+                                          ),
+                                          Gap(Responsive.size(context, 16)),
+                                          Icon(Icons.visibility,
+                                              size:
+                                                  Responsive.size(context, 14),
+                                              color: AppTheme.textSecondary),
+                                          Gap(Responsive.size(context, 4)),
+                                          Text(
+                                            '${form.viewCount} views',
+                                            style: GoogleFonts.plusJakartaSans(
+                                              fontSize: Responsive.fontSize(
+                                                  context, 11),
+                                              color: AppTheme.textSecondary,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        }),
+                    ],
+                  ),
+                ),
               ),
             ),
     );
@@ -465,7 +476,7 @@ I accept full responsibility for the outcomes of this elective procedure.''',
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.all(16),
+              padding: EdgeInsets.all(Responsive.size(context, 16)),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -485,7 +496,8 @@ I accept full responsibility for the outcomes of this elective procedure.''',
             ),
             Expanded(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: EdgeInsets.symmetric(
+                    horizontal: Responsive.size(context, 16)),
                 child: ConsentFormViewer(form: form),
               ),
             ),

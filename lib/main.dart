@@ -11,9 +11,10 @@ import 'models/user_role.dart';
 import 'screens/login_screen.dart';
 import 'screens/patients_screen.dart';
 import 'screens/public_consent_signing_page.dart';
+import 'services/clinic_service.dart';
 import 'theme/app_theme.dart';
 import 'firebase_options.dart';
-import 'widgets/dental_logo.dart';
+import 'widgets/clinic_logo.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -33,7 +34,7 @@ Future<void> main() async {
     ),
   );
 
-  runApp(AlafDentalCareApp(initialization: _initializeServices()));
+  runApp(ClinicAssistantApp(initialization: _initializeServices()));
 }
 
 Future<void> _initializeServices() async {
@@ -46,8 +47,8 @@ Future<void> _initializeServices() async {
   }
 }
 
-class AlafDentalCareApp extends StatelessWidget {
-  const AlafDentalCareApp({
+class ClinicAssistantApp extends StatelessWidget {
+  const ClinicAssistantApp({
     super.key,
     required this.initialization,
   });
@@ -187,24 +188,51 @@ class StartupSplash extends StatelessWidget {
       future: initialization,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.done) {
-          // Check if user is already authenticated
-          final user = FirebaseAuth.instance.currentUser;
+          final user = _currentFirebaseUser();
           if (user != null) {
-            // User is logged in, show PatientsScreen
-            return const PatientsScreen();
+            return _AuthenticatedStartup(userUid: user.uid);
           }
-          // User is not logged in, show LoginScreen
           return LoginScreen(role: UserRole.doctor);
         }
 
-        return const _AnimatedSplashContent();
+        return const _AnimatedSplashContent(message: 'Preparing workspace');
+      },
+    );
+  }
+
+  User? _currentFirebaseUser() {
+    try {
+      return FirebaseAuth.instance.currentUser;
+    } on FirebaseException {
+      return null;
+    }
+  }
+}
+
+class _AuthenticatedStartup extends StatelessWidget {
+  const _AuthenticatedStartup({required this.userUid});
+
+  final String userUid;
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<AppConfig>(
+      future: ClinicService.loadAppConfig(userId: userUid),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const _AnimatedSplashContent(message: 'Loading clinic setup');
+        }
+
+        return const PatientsScreen();
       },
     );
   }
 }
 
 class _AnimatedSplashContent extends StatelessWidget {
-  const _AnimatedSplashContent();
+  const _AnimatedSplashContent({required this.message});
+
+  final String message;
 
   @override
   Widget build(BuildContext context) {
@@ -229,7 +257,7 @@ class _AnimatedSplashContent extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                DentalLogo(
+                ClinicLogo(
                   size: 132,
                   animated: true,
                   imagePath: AppConfig.current.clinicLogoPath,
@@ -253,13 +281,24 @@ class _AnimatedSplashContent extends StatelessWidget {
                   AppConfig.current.appName,
                   textAlign: TextAlign.center,
                   style: GoogleFonts.plusJakartaSans(
-                    fontSize: 13,
+                    fontSize: 20,
                     fontWeight: FontWeight.w900,
                     color: AppTheme.primaryDark,
                     letterSpacing: 0,
                   ),
                 ).animate().fadeIn(duration: 400.ms),
-                const Gap(12),
+                const Gap(8),
+                Text(
+                  AppConfig.current.clinicName,
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.textSecondary,
+                    letterSpacing: 0,
+                  ),
+                ).animate().fadeIn(duration: 400.ms),
+                const Gap(16),
                 SizedBox(
                   width: 108,
                   child: LinearProgressIndicator(
@@ -267,6 +306,17 @@ class _AnimatedSplashContent extends StatelessWidget {
                     borderRadius: BorderRadius.circular(999),
                     backgroundColor: AppTheme.primaryBorder,
                     color: AppTheme.primary,
+                  ),
+                ),
+                const Gap(14),
+                Text(
+                  message,
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.textMuted,
+                    letterSpacing: 0,
                   ),
                 ),
               ],

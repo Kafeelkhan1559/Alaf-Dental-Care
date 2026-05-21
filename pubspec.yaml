@@ -1,5 +1,5 @@
 name: medflow
-description: ALAF DENTAL CARE - Role-based clinic management app
+description: Role-based clinic management app
 publish_to: 'none'
 version: 1.0.0+1
 
@@ -44,9 +44,15 @@ flutter_launcher_icons:
   android: true
   ios: true
   image_path: "assets/icon/app_icon.png"
+  remove_alpha_ios: true
   min_sdk_android: 21
-  adaptive_icon_background: "#6C63FF"
+  adaptive_icon_background: "#087E8B"
   adaptive_icon_foreground: "assets/icon/app_icon.png"
+  web:
+    generate: true
+    image_path: "assets/icon/app_icon.png"
+    background_color: "#087E8B"
+    theme_color: "#087E8B"
 
 flutter:
   uses-material-design: true

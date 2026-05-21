@@ -4,7 +4,7 @@ import 'package:medflow/main.dart';
 void main() {
   testWidgets('starts on login screen', (tester) async {
     await tester.pumpWidget(
-      AlafDentalCareApp(initialization: Future<void>.value()),
+      ClinicAssistantApp(initialization: Future<void>.value()),
     );
     await tester.pumpAndSettle();
 

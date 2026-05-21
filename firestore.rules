@@ -1,9 +1,38 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Allow authenticated users to read/write their own data
-    match /users/{userId}/{document=**} {
+    // User-specific data with granular collection rules
+    match /users/{userId} {
+      // Allow user to read their own user document
       allow read, write: if request.auth != null && request.auth.uid == userId;
+      
+      // Patients collection - user can only access their own
+      match /patients/{patientId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+      
+      // Consent forms collection - user can only access their own
+      match /consent_forms/{formId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+      
+      // Staff collection - user can only access their own
+      match /staff/{staffId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+      
+      // Clinic configuration - user can only access their own
+      match /clinic_config/{configId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+    }
+    
+    // Public consent forms (read-only for public access)
+    match /consent/{userUid}/{consentId} {
+      // Allow anyone to read for public consent signing
+      allow read: if true;
+      // Only the owner can write
+      allow write: if request.auth != null && request.auth.uid == userUid;
     }
   }
 }

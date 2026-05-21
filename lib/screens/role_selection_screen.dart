@@ -7,7 +7,7 @@ import '../models/user_role.dart';
 import '../theme/app_theme.dart';
 import '../utils/responsive.dart';
 import '../models/app_config.dart';
-import '../widgets/dental_logo.dart';
+import '../widgets/clinic_logo.dart';
 import 'login_screen.dart';
 
 class RoleSelectionScreen extends StatefulWidget {
@@ -69,7 +69,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Gap(Responsive.size(context, isTabletOrUp ? 64 : 48)),
-                    DentalLogo(
+                    ClinicLogo(
                       size: Responsive.size(context, 78),
                       imagePath: AppConfig.current.clinicLogoPath,
                     )

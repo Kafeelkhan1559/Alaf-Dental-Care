@@ -186,13 +186,16 @@ class _PublicConsentSigningPageState extends State<PublicConsentSigningPage> {
       appBar: AppBar(
         title: const Text('Digital Consent'),
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 820),
+          child: SingleChildScrollView(
+            padding: EdgeInsets.all(Responsive.size(context, 16)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
             ConsentFormViewer(form: _form!),
-            const Gap(20),
+            Gap(Responsive.size(context, 20)),
             CheckboxListTile(
               value: _isAgreed,
               onChanged: (value) {
@@ -208,7 +211,7 @@ class _PublicConsentSigningPageState extends State<PublicConsentSigningPage> {
               checkColor: Colors.white,
               activeColor: AppTheme.primary,
             ),
-            const Gap(20),
+            Gap(Responsive.size(context, 20)),
             if (_signatureData == null)
               SignaturePadWidget(
                 onSignatureCaptured: _onSignatureCaptured,
@@ -222,9 +225,9 @@ class _PublicConsentSigningPageState extends State<PublicConsentSigningPage> {
                   color: AppTheme.textPrimary,
                 ),
               ),
-              const Gap(12),
+              Gap(Responsive.size(context, 12)),
               Container(
-                height: 120,
+                height: Responsive.size(context, 120),
                 width: double.infinity,
                 decoration: BoxDecoration(
                   border: Border.all(color: AppTheme.divider),
@@ -246,7 +249,7 @@ class _PublicConsentSigningPageState extends State<PublicConsentSigningPage> {
                         fit: BoxFit.contain,
                       ),
               ),
-              const Gap(12),
+              Gap(Responsive.size(context, 12)),
               OutlinedButton(
                 onPressed: () => setState(() {
                   _signatureData = null;
@@ -254,11 +257,11 @@ class _PublicConsentSigningPageState extends State<PublicConsentSigningPage> {
                 }),
                 child: const Text('Retake Signature'),
               ),
-              const Gap(20),
+              Gap(Responsive.size(context, 20)),
             ],
             SizedBox(
               width: double.infinity,
-              height: 50,
+              height: Responsive.size(context, 50),
               child: ElevatedButton(
                 onPressed: _isAgreed && _signatureData != null
                     ? _submitSignature
@@ -269,6 +272,8 @@ class _PublicConsentSigningPageState extends State<PublicConsentSigningPage> {
           ],
         ),
       ),
-    );
+    ),
+  ),
+); 
   }
 }

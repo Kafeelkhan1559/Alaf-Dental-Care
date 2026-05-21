@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Alaf Dental Care</string>
+	<string>Clinic Assistant</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -15,7 +15,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>Alaf Dental Care</string>
+	<string>Clinic Assistant</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -32,9 +32,9 @@
 		<string>sms</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
-	<string>Alaf Dental Care needs camera access to add patient case photos.</string>
+	<string>Clinic Assistant needs camera access to add patient case photos.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Alaf Dental Care needs photo library access to add patient case photos.</string>
+	<string>Clinic Assistant needs photo library access to add patient case photos.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

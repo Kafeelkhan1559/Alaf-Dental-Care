@@ -63,7 +63,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun saveBackupToDownloads(fileName: String, content: String): String {
-        val folderName = "Alaf Dental Care"
+        val folderName = "Clinic Backup"
 
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             throw IllegalStateException("Local backup requires Android 10 or newer.")
@@ -95,7 +95,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun listBackupsInDownloads(): List<String> {
-        val folderName = "Alaf Dental Care"
+        val folderName = "Clinic Backup"
 
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             return emptyList()
@@ -132,7 +132,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun loadBackupFromDownloads(fileName: String): String {
-        val folderName = "Alaf Dental Care"
+        val folderName = "Clinic Backup"
 
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             throw IllegalStateException("Backup loading requires Android 10 or newer.")

@@ -72,6 +72,7 @@ class Patient {
     this.currentMedications = '',
     this.socialHistory = '',
     this.finalizedTreatmentAmount = 0,
+    this.treatmentCompletedAt = '',
     this.nextVisitAmount = 0,
     this.billingRecords = const [],
     this.timelineEntries = const [],
@@ -87,6 +88,8 @@ class Patient {
     this.recurringAppointments = const [],
     this.waitlistEntries = const [],
     this.remindersEnabled = true,
+    this.ownerUid = '',
+    this.ownerEmail = '',
   });
 
   final String id;
@@ -104,6 +107,7 @@ class Patient {
   final String currentMedications;
   final String socialHistory;
   final int finalizedTreatmentAmount;
+  final String treatmentCompletedAt;
   final int nextVisitAmount;
   final List<BillingRecord> billingRecords;
   final List<TreatmentTimelineEntry> timelineEntries;
@@ -119,6 +123,8 @@ class Patient {
   final List<RecurringAppointment> recurringAppointments;
   final List<WaitlistEntry> waitlistEntries;
   final bool remindersEnabled;
+  final String ownerUid;
+  final String ownerEmail;
 
   String get searchableText => '$name $patientId $assignedDoctor'.toLowerCase();
 
@@ -169,6 +175,7 @@ class Patient {
       socialHistory: json['socialHistory'] as String? ?? '',
       finalizedTreatmentAmount:
           _intFromJson(json['finalizedTreatmentAmount']) ?? 0,
+      treatmentCompletedAt: json['treatmentCompletedAt'] as String? ?? '',
       nextVisitAmount: _intFromJson(json['nextVisitAmount']) ?? 0,
       billingRecords: (json['billingRecords'] as List<dynamic>? ?? [])
           .whereType<Map<String, dynamic>>()
@@ -215,6 +222,8 @@ class Patient {
           .where((entry) => entry.id.isNotEmpty)
           .toList(),
       remindersEnabled: json['remindersEnabled'] as bool? ?? true,
+      ownerUid: json['ownerUid'] as String? ?? '',
+      ownerEmail: json['ownerEmail'] as String? ?? '',
     );
   }
 
@@ -235,6 +244,7 @@ class Patient {
       'currentMedications': currentMedications,
       'socialHistory': socialHistory,
       'finalizedTreatmentAmount': finalizedTreatmentAmount,
+      'treatmentCompletedAt': treatmentCompletedAt,
       'nextVisitAmount': nextVisitAmount,
       'billingRecords':
           billingRecords.map((record) => record.toJson()).toList(),
@@ -255,6 +265,8 @@ class Patient {
       'waitlistEntries':
           waitlistEntries.map((entry) => entry.toJson()).toList(),
       'remindersEnabled': remindersEnabled,
+      'ownerUid': ownerUid,
+      'ownerEmail': ownerEmail,
     };
   }
 
@@ -274,6 +286,7 @@ class Patient {
     String? currentMedications,
     String? socialHistory,
     int? finalizedTreatmentAmount,
+    String? treatmentCompletedAt,
     int? nextVisitAmount,
     List<BillingRecord>? billingRecords,
     List<TreatmentTimelineEntry>? timelineEntries,
@@ -289,6 +302,8 @@ class Patient {
     List<RecurringAppointment>? recurringAppointments,
     List<WaitlistEntry>? waitlistEntries,
     bool? remindersEnabled,
+    String? ownerUid,
+    String? ownerEmail,
     bool clearNextVisitAt = false,
     bool clearNextVisitId = false,
   }) {
@@ -309,6 +324,7 @@ class Patient {
       socialHistory: socialHistory ?? this.socialHistory,
       finalizedTreatmentAmount:
           finalizedTreatmentAmount ?? this.finalizedTreatmentAmount,
+      treatmentCompletedAt: treatmentCompletedAt ?? this.treatmentCompletedAt,
       nextVisitAmount: nextVisitAmount ?? this.nextVisitAmount,
       billingRecords: billingRecords ?? this.billingRecords,
       timelineEntries: timelineEntries ?? this.timelineEntries,
@@ -325,6 +341,8 @@ class Patient {
           recurringAppointments ?? this.recurringAppointments,
       waitlistEntries: waitlistEntries ?? this.waitlistEntries,
       remindersEnabled: remindersEnabled ?? this.remindersEnabled,
+      ownerUid: ownerUid ?? this.ownerUid,
+      ownerEmail: ownerEmail ?? this.ownerEmail,
     );
   }
 }
@@ -623,6 +641,8 @@ class StaffMember {
     this.availableStartMinutes = _defaultAvailabilityStartMinutes,
     this.availableEndMinutes = _defaultAvailabilityEndMinutes,
     this.unavailablePeriods = const [],
+    this.ownerUid = '',
+    this.ownerEmail = '',
   });
 
   final String id;
@@ -634,6 +654,8 @@ class StaffMember {
   final int availableStartMinutes;
   final int availableEndMinutes;
   final List<UnavailablePeriod> unavailablePeriods;
+  final String ownerUid;
+  final String ownerEmail;
 
   bool get isDoctor => role.toLowerCase() == 'doctor';
 
@@ -685,6 +707,8 @@ class StaffMember {
           .map(UnavailablePeriod.fromJson)
           .where((period) => period.endsAt.isAfter(period.startsAt))
           .toList(),
+      ownerUid: json['ownerUid'] as String? ?? '',
+      ownerEmail: json['ownerEmail'] as String? ?? '',
     );
   }
 
@@ -700,6 +724,8 @@ class StaffMember {
       'availableEndMinutes': availableEndMinutes,
       'unavailablePeriods':
           unavailablePeriods.map((period) => period.toJson()).toList(),
+      'ownerUid': ownerUid,
+      'ownerEmail': ownerEmail,
     };
   }
 
@@ -713,6 +739,8 @@ class StaffMember {
     int? availableStartMinutes,
     int? availableEndMinutes,
     List<UnavailablePeriod>? unavailablePeriods,
+    String? ownerUid,
+    String? ownerEmail,
   }) {
     return StaffMember(
       id: id ?? this.id,
@@ -725,6 +753,8 @@ class StaffMember {
           availableStartMinutes ?? this.availableStartMinutes,
       availableEndMinutes: availableEndMinutes ?? this.availableEndMinutes,
       unavailablePeriods: unavailablePeriods ?? this.unavailablePeriods,
+      ownerUid: ownerUid ?? this.ownerUid,
+      ownerEmail: ownerEmail ?? this.ownerEmail,
     );
   }
 }
@@ -765,66 +795,66 @@ class AppointmentTemplate {
       color: Color(0xFF2196F3),
     ),
     AppointmentTemplate(
-      id: 'cleaning',
-      name: 'Dental Cleaning',
-      description: 'Professional teeth cleaning and polishing',
+      id: 'follow-up',
+      name: 'Follow-up Visit',
+      description: 'Review progress and adjust the care plan',
       durationMinutes: 45,
       defaultAmount: 800,
-      category: 'Preventive',
+      category: 'Follow-up',
       color: Color(0xFF4CAF50),
     ),
     AppointmentTemplate(
-      id: 'filling',
-      name: 'Tooth Filling',
-      description: 'Composite or amalgam filling for cavities',
+      id: 'procedure',
+      name: 'Clinic Procedure',
+      description: 'Planned in-clinic procedure or intervention',
       durationMinutes: 60,
       defaultAmount: 1500,
-      category: 'Restorative',
+      category: 'Procedure',
       color: Color(0xFFFF9800),
     ),
     AppointmentTemplate(
-      id: 'extraction',
-      name: 'Tooth Extraction',
-      description: 'Simple or surgical tooth removal',
+      id: 'minor-surgery',
+      name: 'Minor Procedure',
+      description: 'Minor surgical or procedural appointment',
       durationMinutes: 45,
       defaultAmount: 1200,
-      category: 'Surgical',
+      category: 'Procedure',
       color: Color(0xFFF44336),
     ),
     AppointmentTemplate(
-      id: 'root-canal',
-      name: 'Root Canal Treatment',
-      description: 'Endodontic treatment for infected tooth',
+      id: 'therapy',
+      name: 'Therapy Session',
+      description: 'Therapy, rehabilitation, or counseling session',
       durationMinutes: 90,
       defaultAmount: 3000,
-      category: 'Endodontic',
+      category: 'Therapy',
       color: Color(0xFF9C27B0),
     ),
     AppointmentTemplate(
-      id: 'crown',
-      name: 'Dental Crown',
-      description: 'Crown preparation and placement',
+      id: 'diagnostics',
+      name: 'Diagnostic Review',
+      description: 'Review reports, scans, labs, or clinical findings',
       durationMinutes: 120,
       defaultAmount: 2500,
-      category: 'Restorative',
+      category: 'Diagnostics',
       color: Color(0xFF795548),
     ),
     AppointmentTemplate(
-      id: 'whitening',
-      name: 'Teeth Whitening',
-      description: 'Professional teeth whitening treatment',
+      id: 'screening',
+      name: 'Preventive Screening',
+      description: 'Routine screening and preventive care visit',
       durationMinutes: 60,
       defaultAmount: 2000,
-      category: 'Cosmetic',
+      category: 'Preventive',
       color: Color(0xFFFFC107),
     ),
     AppointmentTemplate(
-      id: 'ortho-consult',
-      name: 'Orthodontic Consultation',
-      description: 'Braces or aligner consultation',
+      id: 'specialist-consult',
+      name: 'Specialist Consultation',
+      description: 'Consultation with a specialist or visiting clinician',
       durationMinutes: 45,
       defaultAmount: 300,
-      category: 'Orthodontic',
+      category: 'Consultation',
       color: Color(0xFF00BCD4),
     ),
   ];
@@ -1067,7 +1097,7 @@ class AppointmentReminder {
 
 enum ReminderType {
   dayBefore('24 hours before'),
-  hourBefore('1 hour before'),
+  hourBefore('30 minutes before'),
   morningOf('Morning of appointment');
 
   const ReminderType(this.displayName);

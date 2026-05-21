@@ -6,10 +6,11 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../models/user_role.dart';
 import '../services/auth_service.dart';
+import '../services/clinic_service.dart';
 import '../models/app_config.dart';
 import '../theme/app_theme.dart';
 import '../utils/responsive.dart';
-import '../widgets/dental_logo.dart';
+import '../widgets/clinic_logo.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key, required this.role});
@@ -74,6 +75,7 @@ class _LoginScreenState extends State<LoginScreen> {
         email: _emailController.text,
         password: _passwordController.text,
       );
+      await ClinicService.loadAppConfig();
       if (!mounted) return;
       Navigator.of(context)
           .pushNamedAndRemoveUntil(widget.role.dashboardRoute, (_) => false);
@@ -128,7 +130,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   children: [
                     Gap(Responsive.size(context, isTabletOrUp ? 44 : 30)),
                     Center(
-                      child: DentalLogo(
+                      child: ClinicLogo(
                         size: Responsive.size(context, 92),
                         imagePath: AppConfig.current.clinicLogoPath,
                       ),

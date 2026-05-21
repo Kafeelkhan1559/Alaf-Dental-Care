@@ -4,9 +4,10 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../models/app_config.dart';
+import '../services/clinic_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/responsive.dart';
-import '../widgets/dental_logo.dart';
+import '../widgets/clinic_logo.dart';
 
 class ClinicSettingsScreen extends StatefulWidget {
   const ClinicSettingsScreen({super.key});
@@ -21,8 +22,6 @@ class _ClinicSettingsScreenState extends State<ClinicSettingsScreen> {
   late TextEditingController _clinicNameController;
   late TextEditingController _supportEmailController;
   late TextEditingController _supportPhoneController;
-  late TextEditingController _consentUrlController;
-  late TextEditingController _consentMessageController;
   String? _clinicLogoPath;
   bool _isSaving = false;
 
@@ -34,8 +33,6 @@ class _ClinicSettingsScreenState extends State<ClinicSettingsScreen> {
     _clinicNameController = TextEditingController(text: current.clinicName);
     _supportEmailController = TextEditingController(text: current.supportEmail);
     _supportPhoneController = TextEditingController(text: current.supportPhone);
-    _consentUrlController = TextEditingController(text: current.consentShareBaseUrl);
-    _consentMessageController = TextEditingController(text: current.consentMessageTemplate);
     _clinicLogoPath = current.clinicLogoPath;
   }
 
@@ -45,8 +42,6 @@ class _ClinicSettingsScreenState extends State<ClinicSettingsScreen> {
     _clinicNameController.dispose();
     _supportEmailController.dispose();
     _supportPhoneController.dispose();
-    _consentUrlController.dispose();
-    _consentMessageController.dispose();
     super.dispose();
   }
 
@@ -54,24 +49,25 @@ class _ClinicSettingsScreenState extends State<ClinicSettingsScreen> {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _isSaving = true);
 
-    final updatedConfig = AppConfig(
-      appName: _appNameController.text.trim(),
-      clinicName: _clinicNameController.text.trim(),
+    final clinicName = _clinicNameController.text.trim();
+    final appName = _appNameController.text.trim();
+    final updatedConfig = AppConfig.current.copyWith(
+      appName: appName,
+      clinicName: clinicName,
       supportEmail: _supportEmailController.text.trim(),
       supportPhone: _supportPhoneController.text.trim(),
-      supportEmailSubject: AppConfig.current.supportEmailSubject,
-      consentShareBaseUrl: _consentUrlController.text.trim(),
-      backupMethodChannel: AppConfig.current.backupMethodChannel,
-      backupFilePrefix: AppConfig.current.backupFilePrefix,
-      backupDirectoryName: AppConfig.current.backupDirectoryName,
-      aboutMessage: AppConfig.current.aboutMessage,
-      helpSupportMessage: AppConfig.current.helpSupportMessage,
-      consentMessageTemplate: _consentMessageController.text.trim(),
+      supportEmailSubject: '$clinicName contact request',
+      aboutMessage:
+          '$appName helps manage patients, visits, staff availability, clinical notes, and billing from one mobile workspace.',
       clinicLogoPath: _clinicLogoPath ?? '',
     );
 
-    await updatedConfig.saveToPreferences();
-    AppConfig.current = updatedConfig;
+    try {
+      await ClinicService.saveAppConfig(config: updatedConfig);
+    } catch (_) {
+      await updatedConfig.saveToPreferences();
+      AppConfig.current = updatedConfig;
+    }
 
     if (!mounted) return;
     setState(() => _isSaving = false);
@@ -100,17 +96,6 @@ class _ClinicSettingsScreenState extends State<ClinicSettingsScreen> {
     return null;
   }
 
-  String? _validateUrl(String? value) {
-    if (value == null || value.trim().isEmpty) {
-      return 'Enter the consent link base URL.';
-    }
-    final uri = Uri.tryParse(value.trim());
-    if (uri == null || (!uri.hasScheme && !value.trim().startsWith('http')) || !uri.hasAbsolutePath) {
-      return 'Enter a valid URL.';
-    }
-    return null;
-  }
-
   Future<void> _selectLogo() async {
     final picker = ImagePicker();
     final picked = await picker.pickImage(source: ImageSource.gallery);
@@ -126,26 +111,36 @@ class _ClinicSettingsScreenState extends State<ClinicSettingsScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Clinic Logo',
+          'Clinic Logo & In-App Icon',
           style: GoogleFonts.plusJakartaSans(
             fontSize: Responsive.fontSize(context, 13),
             fontWeight: FontWeight.w700,
           ),
         ),
-        const Gap(10),
+        Gap(Responsive.size(context, 4)),
+        Text(
+          'Used on the Flutter splash screen, login screen, and app header. The installed launcher icon uses the generic clinic icon bundled with the app.',
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: Responsive.fontSize(context, 12),
+            color: AppTheme.textSecondary,
+            height: 1.4,
+          ),
+        ),
+        Gap(Responsive.size(context, 10)),
         Row(
           children: [
-            DentalLogo(
-              size: 62,
+            ClinicLogo(
+              size: Responsive.size(context, 62),
               compact: true,
               imagePath: _clinicLogoPath,
             ),
-            const Gap(12),
+            Gap(Responsive.size(context, 12)),
             Expanded(
               child: ElevatedButton(
                 onPressed: _selectLogo,
                 child: Text('Select Logo',
-                    style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700)),
+                    style: GoogleFonts.plusJakartaSans(
+                        fontWeight: FontWeight.w700)),
               ),
             ),
           ],
@@ -163,114 +158,106 @@ class _ClinicSettingsScreenState extends State<ClinicSettingsScreen> {
         title: Text(AppConfig.current.appName),
         automaticallyImplyLeading: true,
       ),
-      body: SingleChildScrollView(
-        padding: EdgeInsets.symmetric(horizontal: hPad, vertical: 24),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Clinic Settings',
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: Responsive.fontSize(context, 24),
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const Gap(16),
-              Text(
-                'Customize clinic branding, support contacts, and consent sharing from within the app.',
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: Responsive.fontSize(context, 14),
-                  color: AppTheme.textSecondary,
-                  height: 1.6,
-                ),
-              ),
-              const Gap(24),
-              _buildTextField(
-                controller: _appNameController,
-                label: 'App Brand Name',
-                hintText: 'Dental Clinic Assistant',
-                validator: _validateRequired,
-              ),
-              const Gap(18),
-              _buildTextField(
-                controller: _clinicNameController,
-                label: 'Clinic Name',
-                hintText: 'Your Dental Clinic',
-                validator: _validateRequired,
-              ),
-              const Gap(18),
-              _buildTextField(
-                controller: _supportEmailController,
-                label: 'Support Email',
-                hintText: 'support@yourclinic.com',
-                validator: _validateEmail,
-                keyboardType: TextInputType.emailAddress,
-              ),
-              const Gap(18),
-              _buildTextField(
-                controller: _supportPhoneController,
-                label: 'Support Phone',
-                hintText: '+000000000000',
-                keyboardType: TextInputType.phone,
-              ),
-              const Gap(18),
-              _buildLogoSelector(context),
-              const Gap(18),
-              _buildTextField(
-                controller: _consentUrlController,
-                label: 'Consent Link Base URL',
-                hintText: 'https://yourclinic.app/consent',
-                validator: _validateUrl,
-                keyboardType: TextInputType.url,
-              ),
-              const Gap(18),
-              _buildTextField(
-                controller: _consentMessageController,
-                label: 'Consent Message Template',
-                hintText: 'Please review and sign your dental consent form: {link}',
-                validator: _validateRequired,
-                maxLines: 4,
-                keyboardType: TextInputType.multiline,
-              ),
-              const Gap(32),
-              SizedBox(
-                width: double.infinity,
-                height: 52,
-                child: ElevatedButton(
-                  onPressed: _isSaving ? null : _saveSettings,
-                  child: _isSaving
-                      ? const CircularProgressIndicator()
-                      : Text('Save Settings',
-                          style: GoogleFonts.plusJakartaSans(
-                            fontWeight: FontWeight.w700,
-                          )),
-                ),
-              ),
-              const Gap(16),
-              TextButton(
-                onPressed: _isSaving
-                    ? null
-                    : () {
-                        setState(() {
-                          final defaultConfig = AppConfig.defaultConfig;
-                          _appNameController.text = defaultConfig.appName;
-                          _clinicNameController.text = defaultConfig.clinicName;
-                          _supportEmailController.text = defaultConfig.supportEmail;
-                          _supportPhoneController.text = defaultConfig.supportPhone;
-                          _consentUrlController.text = defaultConfig.consentShareBaseUrl;
-                          _consentMessageController.text = defaultConfig.consentMessageTemplate;
-                          _clinicLogoPath = defaultConfig.clinicLogoPath;
-                        });
-                      },
-                child: Text('Reset to default',
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 960),
+          child: SingleChildScrollView(
+            padding: EdgeInsets.symmetric(
+              horizontal: hPad,
+              vertical: Responsive.size(context, 24),
+            ),
+            child: Form(
+              key: _formKey,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Clinic Settings',
                     style: GoogleFonts.plusJakartaSans(
-                      color: AppTheme.primary,
-                      fontWeight: FontWeight.w600,
-                    )),
+                      fontSize: Responsive.fontSize(context, 24),
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  Gap(Responsive.size(context, 16)),
+                  Text(
+                    'Customize clinic branding and clinic contacts from within the app.',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: Responsive.fontSize(context, 14),
+                      color: AppTheme.textSecondary,
+                      height: 1.6,
+                    ),
+                  ),
+                  Gap(Responsive.size(context, 24)),
+                  _buildTextField(
+                    controller: _appNameController,
+                    label: 'App Brand Name',
+                    hintText: 'Clinic Assistant',
+                    validator: _validateRequired,
+                  ),
+                  Gap(Responsive.size(context, 18)),
+                  _buildTextField(
+                    controller: _clinicNameController,
+                    label: 'Clinic Name',
+                    hintText: 'Your Clinic',
+                    validator: _validateRequired,
+                  ),
+                  Gap(Responsive.size(context, 18)),
+                  _buildTextField(
+                    controller: _supportEmailController,
+                    label: 'Clinic Email ID',
+                    hintText: 'frontdesk@yourclinic.com',
+                    validator: _validateEmail,
+                    keyboardType: TextInputType.emailAddress,
+                  ),
+                  Gap(Responsive.size(context, 18)),
+                  _buildTextField(
+                    controller: _supportPhoneController,
+                    label: 'Clinic Phone Number',
+                    hintText: '+91 9876543210',
+                    keyboardType: TextInputType.phone,
+                  ),
+                  Gap(Responsive.size(context, 18)),
+                  _buildLogoSelector(context),
+                  Gap(Responsive.size(context, 32)),
+                  SizedBox(
+                    width: double.infinity,
+                    height: Responsive.size(context, 52),
+                    child: ElevatedButton(
+                      onPressed: _isSaving ? null : _saveSettings,
+                      child: _isSaving
+                          ? const CircularProgressIndicator()
+                          : Text('Save Settings',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontWeight: FontWeight.w700,
+                              )),
+                    ),
+                  ),
+                  Gap(Responsive.size(context, 16)),
+                  TextButton(
+                    onPressed: _isSaving
+                        ? null
+                        : () {
+                            setState(() {
+                              final defaultConfig = AppConfig.defaultConfig;
+                              _appNameController.text = defaultConfig.appName;
+                              _clinicNameController.text =
+                                  defaultConfig.clinicName;
+                              _supportEmailController.text =
+                                  defaultConfig.supportEmail;
+                              _supportPhoneController.text =
+                                  defaultConfig.supportPhone;
+                              _clinicLogoPath = defaultConfig.clinicLogoPath;
+                            });
+                          },
+                    child: Text('Reset to default',
+                        style: GoogleFonts.plusJakartaSans(
+                          color: AppTheme.primary,
+                          fontWeight: FontWeight.w600,
+                        )),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -295,7 +282,7 @@ class _ClinicSettingsScreenState extends State<ClinicSettingsScreen> {
             fontWeight: FontWeight.w700,
           ),
         ),
-        const Gap(8),
+        Gap(Responsive.size(context, 8)),
         TextFormField(
           controller: controller,
           keyboardType: keyboardType,
@@ -307,8 +294,10 @@ class _ClinicSettingsScreenState extends State<ClinicSettingsScreen> {
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
             ),
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+            contentPadding: EdgeInsets.symmetric(
+              horizontal: Responsive.size(context, 16),
+              vertical: Responsive.size(context, 16),
+            ),
           ),
         ),
       ],

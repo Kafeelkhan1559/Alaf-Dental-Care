@@ -33,6 +33,39 @@ class AppConfig {
   final String consentMessageTemplate;
   final String clinicLogoPath;
 
+  AppConfig copyWith({
+    String? appName,
+    String? clinicName,
+    String? supportEmail,
+    String? supportPhone,
+    String? supportEmailSubject,
+    String? consentShareBaseUrl,
+    String? backupMethodChannel,
+    String? backupFilePrefix,
+    String? backupDirectoryName,
+    String? aboutMessage,
+    String? helpSupportMessage,
+    String? consentMessageTemplate,
+    String? clinicLogoPath,
+  }) {
+    return AppConfig(
+      appName: appName ?? this.appName,
+      clinicName: clinicName ?? this.clinicName,
+      supportEmail: supportEmail ?? this.supportEmail,
+      supportPhone: supportPhone ?? this.supportPhone,
+      supportEmailSubject: supportEmailSubject ?? this.supportEmailSubject,
+      consentShareBaseUrl: consentShareBaseUrl ?? this.consentShareBaseUrl,
+      backupMethodChannel: backupMethodChannel ?? this.backupMethodChannel,
+      backupFilePrefix: backupFilePrefix ?? this.backupFilePrefix,
+      backupDirectoryName: backupDirectoryName ?? this.backupDirectoryName,
+      aboutMessage: aboutMessage ?? this.aboutMessage,
+      helpSupportMessage: helpSupportMessage ?? this.helpSupportMessage,
+      consentMessageTemplate:
+          consentMessageTemplate ?? this.consentMessageTemplate,
+      clinicLogoPath: clinicLogoPath ?? this.clinicLogoPath,
+    );
+  }
+
   String consentMessageForLink(String shareLink) {
     return consentMessageTemplate.replaceAll('{link}', shareLink);
   }
@@ -72,30 +105,82 @@ class AppConfig {
 
   static const String _prefsKey = 'clinic_app_config';
 
+  static String _migrateLegacyDefault(
+    String? value,
+    String legacyValue,
+    String defaultValue,
+  ) {
+    if (value == null || value == legacyValue) return defaultValue;
+    return value;
+  }
+
   factory AppConfig.fromJson(Map<String, dynamic> json) {
     return AppConfig(
-      appName: json['appName'] as String? ?? defaultConfig.appName,
-      clinicName: json['clinicName'] as String? ?? defaultConfig.clinicName,
-      supportEmail:
-          json['supportEmail'] as String? ?? defaultConfig.supportEmail,
-      supportPhone:
-          json['supportPhone'] as String? ?? defaultConfig.supportPhone,
-      supportEmailSubject: json['supportEmailSubject'] as String? ??
-          defaultConfig.supportEmailSubject,
-      consentShareBaseUrl: json['consentShareBaseUrl'] as String? ??
-          defaultConfig.consentShareBaseUrl,
-      backupMethodChannel: json['backupMethodChannel'] as String? ??
-          defaultConfig.backupMethodChannel,
-      backupFilePrefix:
-          json['backupFilePrefix'] as String? ?? defaultConfig.backupFilePrefix,
-      backupDirectoryName: json['backupDirectoryName'] as String? ??
-          defaultConfig.backupDirectoryName,
-      aboutMessage:
-          json['aboutMessage'] as String? ?? defaultConfig.aboutMessage,
+      appName: _migrateLegacyDefault(
+        json['appName'] as String?,
+        'Dental Clinic Assistant',
+        defaultConfig.appName,
+      ),
+      clinicName: _migrateLegacyDefault(
+        json['clinicName'] as String?,
+        'Your Dental Clinic',
+        defaultConfig.clinicName,
+      ),
+      supportEmail: _migrateLegacyDefault(
+        _migrateLegacyDefault(
+          json['supportEmail'] as String?,
+          'kafeelquraishy@gmail.com',
+          defaultConfig.supportEmail,
+        ),
+        'support@dentalclinic.app',
+        defaultConfig.supportEmail,
+      ),
+      supportPhone: _migrateLegacyDefault(
+        _migrateLegacyDefault(
+          json['supportPhone'] as String?,
+          '8668762428',
+          defaultConfig.supportPhone,
+        ),
+        '+000000000000',
+        defaultConfig.supportPhone,
+      ),
+      supportEmailSubject: _migrateLegacyDefault(
+        json['supportEmailSubject'] as String?,
+        'Dental Clinic support request',
+        defaultConfig.supportEmailSubject,
+      ),
+      consentShareBaseUrl: _migrateLegacyDefault(
+        json['consentShareBaseUrl'] as String?,
+        'https://dentalclinic.app/consent',
+        defaultConfig.consentShareBaseUrl,
+      ),
+      backupMethodChannel: _migrateLegacyDefault(
+        json['backupMethodChannel'] as String?,
+        'com.dentalclinic/backup',
+        defaultConfig.backupMethodChannel,
+      ),
+      backupFilePrefix: _migrateLegacyDefault(
+        json['backupFilePrefix'] as String?,
+        'dental-clinic-backup',
+        defaultConfig.backupFilePrefix,
+      ),
+      backupDirectoryName: _migrateLegacyDefault(
+        json['backupDirectoryName'] as String?,
+        'Dental Clinic Backup',
+        defaultConfig.backupDirectoryName,
+      ),
+      aboutMessage: _migrateLegacyDefault(
+        json['aboutMessage'] as String?,
+        'Dental Clinic Assistant helps manage patients, visits, staff availability, clinical notes, and billing drafts from one mobile workspace.',
+        defaultConfig.aboutMessage,
+      ),
       helpSupportMessage: json['helpSupportMessage'] as String? ??
           defaultConfig.helpSupportMessage,
-      consentMessageTemplate: json['consentMessageTemplate'] as String? ??
-          defaultConfig.consentMessageTemplate,
+      consentMessageTemplate: _migrateLegacyDefault(
+        json['consentMessageTemplate'] as String?,
+        'Please review and sign your dental consent form: {link}\n\nThis link expires in 7 days.\n\n- Dental Clinic Assistant',
+        defaultConfig.consentMessageTemplate,
+      ),
       clinicLogoPath:
           json['clinicLogoPath'] as String? ?? defaultConfig.clinicLogoPath,
     );
@@ -141,29 +226,29 @@ class AppConfig {
   }
 
   static const AppConfig defaultConfig = AppConfig(
-    appName: 'Dental Clinic Assistant',
-    clinicName: 'Your Dental Clinic',
-    supportEmail: 'support@dentalclinic.app',
-    supportPhone: '+000000000000',
-    supportEmailSubject: 'Dental Clinic support request',
-    consentShareBaseUrl: 'https://dentalclinic.app/consent',
-    backupMethodChannel: 'com.dentalclinic/backup',
-    backupFilePrefix: 'dental-clinic-backup',
-    backupDirectoryName: 'Dental Clinic Backup',
+    appName: 'Clinic Assistant',
+    clinicName: 'Your Clinic',
+    supportEmail: 'frontdesk@yourclinic.com',
+    supportPhone: '+91 9876543210',
+    supportEmailSubject: 'Clinic contact request',
+    consentShareBaseUrl: 'https://yourclinic.app/consent',
+    backupMethodChannel: 'com.alafdental/backup',
+    backupFilePrefix: 'clinic-backup',
+    backupDirectoryName: 'Clinic Backup',
     aboutMessage:
-        'Dental Clinic Assistant helps manage patients, visits, staff availability, clinical notes, and billing drafts from one mobile workspace.',
+        'Clinic Assistant helps manage patients, visits, staff availability, clinical notes, and billing from one mobile workspace.',
     helpSupportMessage:
-        'Need help with account access, backup/import, or patient data? Contact clinic support using the options below.',
+        'For app login, backup, import, sync, or technical help, contact the app provider support team.',
     consentMessageTemplate:
-        'Please review and sign your dental consent form: {link}\n\nThis link expires in 7 days.\n\n- Dental Clinic Assistant',
+        'Please review and sign your clinic consent form: {link}\n\nThis link expires in 7 days.\n\n- Clinic Assistant',
     clinicLogoPath: '',
   );
 
   static const List<String> defaultConsentConditions = [
     'I confirm that the information provided is accurate.',
-    'I consent to dental examination, diagnosis, and treatment planning.',
+    'I consent to clinical examination, diagnosis, and treatment planning.',
     'I understand treatment benefits, risks, alternatives, and estimated costs.',
-    'I consent to prescriptions, X-rays, photos, and records needed for care.',
+    'I consent to prescriptions, investigations, photos, and records needed for care.',
     'I agree to clinic privacy, billing, and appointment policies.',
   ];
 }

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 class AppTheme {
-  // Dental care brand system
+  // Clinic care brand system
   static const Color primary = Color(0xFF087E8B);
   static const Color primaryDark = Color(0xFF075E68);
   static const Color primaryLight = Color(0xFFE6F8FA);
