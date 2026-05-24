@@ -191,7 +191,7 @@ class _ClinicSettingsScreenState extends State<ClinicSettingsScreen> {
                   _buildTextField(
                     controller: _appNameController,
                     label: 'App Brand Name',
-                    hintText: 'Clinic Assistant',
+                    hintText: 'Clinic Buddy',
                     validator: _validateRequired,
                   ),
                   Gap(Responsive.size(context, 18)),

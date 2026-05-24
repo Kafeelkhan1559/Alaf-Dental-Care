@@ -349,7 +349,7 @@ class _ScheduleTabState extends State<_ScheduleTab> {
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   itemCount: visibleDays.length,
-                  separatorBuilder: (_, __) => const Gap(12),
+                  separatorBuilder: (_, __) => const Gap(8),
                   itemBuilder: (context, index) {
                     final date = visibleDays[index];
                     final dateKey = _dateKey(date);
@@ -413,6 +413,7 @@ class _ScheduleTabState extends State<_ScheduleTab> {
                         : _selectedDoctors.isEmpty
                             ? 'Select doctors to view available slots.'
                             : 'The selected doctors have no remaining available slots on the selected day.',
+                    textAlign: TextAlign.center,
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: Responsive.fontSize(context, 13),
                       fontWeight: FontWeight.w600,
@@ -855,6 +856,8 @@ class _ScheduleDayChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final width = Responsive.isMobile(context) ? 52.0 : 58.0;
+
     return Material(
       color: selected ? AppTheme.primary : Colors.white,
       borderRadius: BorderRadius.circular(14),
@@ -862,7 +865,7 @@ class _ScheduleDayChip extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(14),
         child: Container(
-          width: 58,
+          width: width,
           padding: const EdgeInsets.symmetric(vertical: 10),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(14),
@@ -1631,6 +1634,9 @@ class _ScheduleVisitSheetState extends State<_ScheduleVisitSheet> {
   DateTime _selectedDate = DateTime.now();
   TimeOfDay? _selectedSlot;
   String? _saveError;
+  String? _patientError;
+  String? _doctorError;
+  String? _slotError;
   final _sessionAmountController = TextEditingController();
   final _notesController = TextEditingController();
   final _dateController = TextEditingController();
@@ -1644,19 +1650,12 @@ class _ScheduleVisitSheetState extends State<_ScheduleVisitSheet> {
     if (widget.initialPatient != null) {
       _selectedPatient = widget.patients.firstWhere(
         (p) => p.id == widget.initialPatient!.id,
-        orElse: () => widget.patients.isNotEmpty
-            ? widget.patients.first
-            : widget.initialPatient!,
+        orElse: () => widget.initialPatient!,
       );
-    } else {
-      _selectedPatient =
-          widget.patients.isNotEmpty ? widget.patients.first : null;
     }
     _selectedDoctor = widget.doctorNames.contains(widget.initialDoctorName)
         ? widget.initialDoctorName
-        : widget.doctorNames.isNotEmpty
-            ? widget.doctorNames.first
-            : null;
+        : null;
 
     final initialDate = widget.initialDate;
     if (initialDate != null) {
@@ -1799,7 +1798,10 @@ class _ScheduleVisitSheetState extends State<_ScheduleVisitSheet> {
   }
 
   String? _sessionAmountError(Patient patient, int sessionAmount) {
-    if (sessionAmount <= 0) return null;
+    // Session amount is mandatory
+    if (sessionAmount <= 0) {
+      return 'Session amount is required.';
+    }
 
     if (patient.finalizedTreatmentAmount <= 0) {
       return 'Add finalized treatment amount before adding a session amount.';
@@ -1818,13 +1820,21 @@ class _ScheduleVisitSheetState extends State<_ScheduleVisitSheet> {
   }
 
   void _saveVisit() {
-    setState(() => _saveError = null);
+    setState(() {
+      _saveError = null;
+      _patientError = null;
+      _doctorError = null;
+      _slotError = null;
+    });
     final patient = _selectedPatient;
     final slot = _selectedSlot;
     final doctor = _selectedDoctor;
     if (patient == null || slot == null || doctor == null) {
-      setState(
-          () => _saveError = 'Select a patient, doctor, and available slot.');
+      setState(() {
+        _patientError = patient == null ? 'Select a patient.' : null;
+        _doctorError = doctor == null ? 'Select a doctor.' : null;
+        _slotError = slot == null ? 'Select an available slot.' : null;
+      });
       return;
     }
 
@@ -1863,6 +1873,20 @@ class _ScheduleVisitSheetState extends State<_ScheduleVisitSheet> {
             );
           }).toList();
 
+    // Merge case media: keep existing patient media and add any new media from this sheet
+    final mergedCaseMedia = <CaseMedia>[];
+    // Add all existing media from patient
+    mergedCaseMedia.addAll(patient.caseMedia);
+    // Add any new media added in this sheet that don't exist in patient
+    for (final media in _caseMedia) {
+      final exists = patient.caseMedia.any(
+        (existing) => existing.url == media.url && existing.label == media.label,
+      );
+      if (!exists) {
+        mergedCaseMedia.add(media);
+      }
+    }
+
     final updatedPatient = patient.copyWith(
       nextVisitAt: visitAt.toIso8601String(),
       nextVisit: _formatVisitDateTime(context, visitAt),
@@ -1870,7 +1894,7 @@ class _ScheduleVisitSheetState extends State<_ScheduleVisitSheet> {
       assignedDoctor: doctor,
       nextVisitAmount: sessionAmount,
       estimateNotes: _notesController.text.trim(),
-      caseMedia: List.unmodifiable(_caseMedia),
+      caseMedia: List.unmodifiable(mergedCaseMedia),
       prescriptions: List.unmodifiable(_prescriptions),
       billingRecords: List.unmodifiable(updatedBillingRecords),
     );
@@ -1943,7 +1967,20 @@ class _ScheduleVisitSheetState extends State<_ScheduleVisitSheet> {
     );
     if (result != null) {
       setState(() {
-        _caseMedia = result;
+        // Merge the returned media with the current _caseMedia to preserve both
+        final mergedMedia = <CaseMedia>[];
+        // Add existing media from _caseMedia
+        mergedMedia.addAll(_caseMedia);
+        // Add any new media from the result that don't already exist
+        for (final media in result) {
+          final exists = _caseMedia.any(
+            (existing) => existing.url == media.url && existing.label == media.label,
+          );
+          if (!exists) {
+            mergedMedia.add(media);
+          }
+        }
+        _caseMedia = mergedMedia;
       });
     }
   }
@@ -2109,13 +2146,16 @@ class _ScheduleVisitSheetState extends State<_ScheduleVisitSheet> {
                       .toList(),
                   hintText: 'Patient',
                   searchHintText: 'Search patient',
+                  decoration: InputDecoration(errorText: _patientError),
                   onChanged: (patientId) {
                     setState(() {
                       _selectedPatient = widget.patients.firstWhere(
                         (patient) => patient.id == patientId,
                         orElse: () => widget.patients.first,
                       );
+                      _patientError = null;
                       _selectedSlot = null;
+                      _slotError = null;
                       _sessionAmountController.text =
                           _selectedPatient == null ||
                                   _selectedPatient!.nextVisitAmount <= 0
@@ -2136,11 +2176,14 @@ class _ScheduleVisitSheetState extends State<_ScheduleVisitSheet> {
                       .toList(),
                   hintText: 'Doctor',
                   searchHintText: 'Search doctor',
+                  decoration: InputDecoration(errorText: _doctorError),
                   onChanged: (doctor) {
                     if (doctor == null) return;
                     setState(() {
                       _selectedDoctor = doctor;
+                      _doctorError = null;
                       _selectedSlot = null;
+                      _slotError = null;
                     });
                   },
                   prefixIcon: const Icon(Icons.medical_services_outlined),
@@ -2166,7 +2209,7 @@ class _ScheduleVisitSheetState extends State<_ScheduleVisitSheet> {
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                   textInputAction: TextInputAction.done,
                   decoration: InputDecoration(
-                    labelText: 'Session Amount',
+                    labelText: 'Session Amount *',
                     hintText: selectedPatient != null &&
                             _isVisitBilled(selectedPatient, _selectedDate)
                         ? 'Amount already billed'
@@ -2253,10 +2296,17 @@ class _ScheduleVisitSheetState extends State<_ScheduleVisitSheet> {
                 const Gap(10),
                 if (availableSlots.isEmpty)
                   Text(
-                    'No slots available for this doctor on this date.',
+                    _selectedDoctor == null
+                        ? 'Select a doctor to view available slots.'
+                        : 'No slots available for this doctor on this date.',
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: Responsive.fontSize(context, 13),
-                      color: AppTheme.textMuted,
+                      color: _slotError == null
+                          ? AppTheme.textMuted
+                          : AppTheme.error,
+                      fontWeight: _slotError == null
+                          ? FontWeight.w500
+                          : FontWeight.w700,
                     ),
                   )
                 else
@@ -2268,7 +2318,10 @@ class _ScheduleVisitSheetState extends State<_ScheduleVisitSheet> {
                       return ChoiceChip(
                         label: Text(slot.format(context)),
                         selected: selected,
-                        onSelected: (_) => setState(() => _selectedSlot = slot),
+                        onSelected: (_) => setState(() {
+                          _selectedSlot = slot;
+                          _slotError = null;
+                        }),
                         selectedColor: AppTheme.primaryLight,
                         side: BorderSide(
                           color: selected
@@ -2286,6 +2339,17 @@ class _ScheduleVisitSheetState extends State<_ScheduleVisitSheet> {
                       );
                     }).toList(),
                   ),
+                if (_slotError != null && availableSlots.isNotEmpty) ...[
+                  const Gap(8),
+                  Text(
+                    _slotError!,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: Responsive.fontSize(context, 12),
+                      color: AppTheme.error,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
                 const Gap(20),
                 if (widget.initialPatient != null) ...[
                   Row(

@@ -133,17 +133,6 @@ class _ClinicLogoState extends State<ClinicLogo>
   }
 }
 
-@Deprecated('Use ClinicLogo for generic clinic branding.')
-class DentalLogo extends ClinicLogo {
-  const DentalLogo({
-    super.key,
-    required super.size,
-    super.compact,
-    super.animated,
-    super.imagePath,
-  });
-}
-
 class _ClinicLogoFallback extends StatelessWidget {
   const _ClinicLogoFallback({required this.size});
 
@@ -154,7 +143,7 @@ class _ClinicLogoFallback extends StatelessWidget {
     return Container(
       width: size,
       height: size,
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [
             AppTheme.primaryLight,

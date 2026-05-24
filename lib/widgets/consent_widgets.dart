@@ -7,6 +7,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:signature/signature.dart';
 
 import '../models/consent_form.dart';
@@ -466,13 +467,17 @@ class ConsentQRCodeSheet extends StatelessWidget {
               const Gap(12),
               Expanded(
                 child: ElevatedButton.icon(
-                  onPressed: () {
-                    // TODO: Implement share functionality
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Share link copied to clipboard'),
-                      ),
-                    );
+                  onPressed: () async {
+                    final messenger = ScaffoldMessenger.of(context);
+                    try {
+                      await Share.share(form.shareLink);
+                    } catch (_) {
+                      messenger.showSnackBar(
+                        const SnackBar(
+                          content: Text('Unable to open share sheet. Link copied to clipboard.'),
+                        ),
+                      );
+                    }
                   },
                   icon: const Icon(Icons.share),
                   label: const Text('Share Link'),

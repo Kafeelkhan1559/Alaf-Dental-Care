@@ -135,9 +135,29 @@ class _PatientDetailScreenState extends State<_PatientDetailScreen> {
     final pickedFile = await picker.pickImage(source: source);
     if (pickedFile == null) return;
 
+    String mediaUrl = pickedFile.path;
+    final user = FirebaseAuth.instance.currentUser;
+    if (user != null) {
+      try {
+        final filename = '${DateTime.now().millisecondsSinceEpoch}_${pickedFile.name}';
+        final ref = FirebaseStorage.instance
+            .ref()
+            .child('users/${user.uid}/case_media/${_patient.id}/$filename');
+        final uploadTask = ref.putFile(File(pickedFile.path));
+        final snapshot = await uploadTask;
+        mediaUrl = await snapshot.ref.getDownloadURL();
+      } catch (_) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Upload failed — saved locally.')),
+          );
+        }
+      }
+    }
+
     final newMedia = CaseMedia(
       label: 'Photo',
-      url: pickedFile.path,
+      url: mediaUrl,
       kind: 'Photo',
     );
 
@@ -333,7 +353,7 @@ class _PatientDetailScreenState extends State<_PatientDetailScreen> {
                       Expanded(
                         child: _PatientDetailAction(
                           icon: Icons.description_outlined,
-                          label: 'Consent PDF Form',
+                          label: 'Consent form',
                           onTap: () => widget.onOpenConsultForm(_patient),
                         ),
                       ),
@@ -457,6 +477,20 @@ class _PatientDetailScreenState extends State<_PatientDetailScreen> {
                               : _patient.consentSignature,
                         ),
                       ],
+                    ),
+                  ),
+                  const Gap(16),
+                  const _SectionLabel(title: 'Current Medications'),
+                  const Gap(8),
+                  _PatientDetailPanel(
+                    child: Text(
+                      _patient.currentMedications.trim().isEmpty
+                          ? 'No current medications added.'
+                          : _patient.currentMedications,
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: Responsive.fontSize(context, 14),
+                        color: AppTheme.textPrimary,
+                      ),
                     ),
                   ),
                   const Gap(16),
@@ -1033,8 +1067,18 @@ class _PrescriptionSheetState extends State<_PrescriptionSheet> {
 
   Future<void> _loadMedicines() async {
     final prefs = await SharedPreferences.getInstance();
+    final savedMedicines = prefs.getStringList('medicines') ?? [];
+    
+    // Add medicines from existing prescriptions to the list
+    final allMedicines = <String>{...savedMedicines};
+    for (final prescription in _prescriptions) {
+      if (prescription.medicine.isNotEmpty) {
+        allMedicines.add(prescription.medicine);
+      }
+    }
+    
     setState(() {
-      _medicines = prefs.getStringList('medicines') ?? [];
+      _medicines = allMedicines.toList();
     });
   }
 

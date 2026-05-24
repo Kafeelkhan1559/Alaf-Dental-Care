@@ -64,7 +64,7 @@ class ClinicConfig {
   /// URL to clinic logo image
   final String logoUrl;
 
-  /// Primary brand color in hex format (e.g., '#087E8B')
+  /// Primary brand color in hex format (e.g., '#0F766E')
   final String primaryColor;
 
   /// Secondary brand color in hex format (e.g., '#3157C9')
@@ -110,12 +110,12 @@ class ClinicConfig {
   /// Get primary color as Flutter Color object
   ///
   /// Parses [primaryColor] hex string to Flutter Color.
-  /// Returns default teal color (#087E8B) if parsing fails
+  /// Returns default clinical teal color (#0F766E) if parsing fails
   Color getPrimaryColor() {
     try {
       return Color(int.parse(primaryColor.replaceFirst('#', '0xff')));
     } catch (_) {
-      return const Color(0xFF087E8B); // Default teal
+      return const Color(0xFF0F766E); // Default clinical teal
     }
   }
 
@@ -290,7 +290,7 @@ class ClinicConfig {
     clinicEmail: 'info@yourclinic.com',
     clinicWebsite: 'https://yourclinic.com',
     logoUrl: '',
-    primaryColor: '#087E8B', // Teal
+    primaryColor: '#0F766E', // Clinical teal
     secondaryColor: '#3157C9', // Blue
     supportEmail: 'support@yourclinic.com',
     supportPhone: '+1 (866) 876-2428',
@@ -299,7 +299,7 @@ class ClinicConfig {
     consentMessageTemplate:
         'Please review and sign your clinic consent form: {link}\n\nThis link expires in 7 days.\n\n- Your Clinic',
     aboutMessage:
-        'Clinic Assistant helps manage patients, visits, staff availability, clinical notes, and billing from one mobile workspace.',
+        'Clinic Buddy helps manage patients, visits, staff availability, clinical notes, and billing from one mobile workspace.',
     helpSupportMessage:
         'For app login, backup, import, sync, or technical help, contact the app provider support team.',
     features: [

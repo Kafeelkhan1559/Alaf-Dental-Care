@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -19,9 +20,11 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../theme/app_theme.dart';
 import '../utils/responsive.dart';
+import '../widgets/app_icon_loader.dart';
 import '../widgets/clinic_logo.dart';
 import '../models/app_config.dart';
 import '../models/patient.dart';
+import '../services/clinic_service.dart';
 import 'clinic_settings_screen.dart';
 
 part 'patients/patients_tab.dart';
@@ -175,28 +178,10 @@ Future<Uint8List> _buildPatientConsultFormPdf(
   final generatedOn = MaterialLocalizations.of(context).formatFullDate(
     DateTime.now(),
   );
-  final nextVisit = _parseVisitDateTime(patient);
-  final visitLabel = nextVisit == null
-      ? 'Not scheduled'
-      : _formatVisitDateTime(context, nextVisit);
   final treatments = patient.treatments.isEmpty
       ? 'Not recorded'
       : patient.treatments.join(', ');
-  final siteSummary = patient.toothRecords.isEmpty
-      ? 'Not recorded'
-      : patient.toothRecords
-          .map((record) =>
-              '${record.toothNumber}: ${record.status}${record.treatment.isEmpty ? '' : ' (${record.treatment})'}')
-          .join(', ');
-  final prescriptionSummary = patient.prescriptions.isEmpty
-      ? 'Not recorded'
-      : patient.prescriptions
-          .map((item) =>
-              '${item.medicine}${item.dose.isEmpty ? '' : ' - ${item.dose}'}')
-          .join(', ');
-  final consentSummary = patient.consentForms.isEmpty
-      ? 'Not recorded'
-      : patient.consentForms.join(', ');
+  
   final consentSignature = patient.consentSignature.trim().isEmpty
       ? patient.name
       : patient.consentSignature;
@@ -342,17 +327,7 @@ Future<Uint8List> _buildPatientConsultFormPdf(
                     ? 'Not assigned'
                     : patient.assignedDoctor,
               ),
-              infoRow('Visit', visitLabel),
               infoRow('Treatments', treatments),
-              infoRow('Clinical Sites', siteSummary),
-              infoRow('Prescription', prescriptionSummary),
-              infoRow(
-                'Estimate',
-                patient.estimateNotes.isEmpty
-                    ? 'Not recorded'
-                    : patient.estimateNotes,
-              ),
-              infoRow('Consent Forms', consentSummary),
               infoRow('Consent Signature', consentSignature),
               infoRow(
                 'Current Medications',
@@ -535,6 +510,7 @@ class _PatientsScreenState extends State<PatientsScreen> {
   @override
   void initState() {
     super.initState();
+    unawaited(_refreshAppConfig());
     _loadPatients();
     _loadStaff();
   }
@@ -554,6 +530,15 @@ class _PatientsScreenState extends State<PatientsScreen> {
     });
   }
 
+  Future<void> _refreshAppConfig() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+
+    await ClinicService.loadAppConfig(userId: user.uid);
+    if (!mounted) return;
+    setState(() {});
+  }
+
   Future<void> _loadPatients() async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) {
@@ -566,6 +551,16 @@ class _PatientsScreenState extends State<PatientsScreen> {
       return;
     }
 
+    final localPatients = await _loadPatientsFromLocalCache(user.uid);
+    if (!mounted) return;
+    setState(() {
+      _patients
+        ..clear()
+        ..addAll(localPatients);
+      _rebuildPatientDerivedData();
+      _isLoadingPatients = false;
+    });
+
     try {
       final snapshot = await _patientsCollection(user.uid).get();
       final patients = <Patient>[];
@@ -575,7 +570,7 @@ class _PatientsScreenState extends State<PatientsScreen> {
           'id': doc.id,
         });
         if (patient.ownerUid.isNotEmpty && patient.ownerUid != user.uid) {
-          await doc.reference.delete();
+          unawaited(doc.reference.delete());
           continue;
         }
         patients.add(_withPatientOwner(patient, user));
@@ -596,33 +591,18 @@ class _PatientsScreenState extends State<PatientsScreen> {
         return;
       }
 
-      final localPatients = await _loadPatientsFromLocalCache(user.uid);
       if (localPatients.isEmpty) {
         setState(() => _isLoadingPatients = false);
         return;
       }
 
-      setState(() {
-        _patients
-          ..clear()
-          ..addAll(localPatients);
-        _rebuildPatientDerivedData();
-        _isLoadingPatients = false;
-      });
       await _savePatients();
+      if (!mounted) return;
+      setState(() => _isLoadingPatients = false);
     } catch (_) {
-      final localPatients = await _loadPatientsFromLocalCache(user.uid);
-      if (!mounted) {
-        return;
-      }
-
-      setState(() {
-        _patients
-          ..clear()
-          ..addAll(localPatients);
-        _rebuildPatientDerivedData();
-        _isLoadingPatients = false;
-      });
+      if (!mounted) return;
+      setState(() => _isLoadingPatients = false);
+      return;
     }
   }
 
@@ -726,6 +706,15 @@ class _PatientsScreenState extends State<PatientsScreen> {
       return;
     }
 
+    final localStaff = await _loadStaffFromLocalCache(user.uid);
+    if (!mounted) return;
+    setState(() {
+      _staff
+        ..clear()
+        ..addAll(localStaff);
+      _rebuildStaffDerivedData();
+    });
+
     try {
       final snapshot = await _staffCollection(user.uid).get();
       final staff = <StaffMember>[];
@@ -735,7 +724,7 @@ class _PatientsScreenState extends State<PatientsScreen> {
           'id': doc.id,
         });
         if (member.ownerUid.isNotEmpty && member.ownerUid != user.uid) {
-          await doc.reference.delete();
+          unawaited(doc.reference.delete());
           continue;
         }
         staff.add(_withStaffOwner(member, user));
@@ -755,30 +744,13 @@ class _PatientsScreenState extends State<PatientsScreen> {
         return;
       }
 
-      final localStaff = await _loadStaffFromLocalCache(user.uid);
       if (localStaff.isEmpty) {
         return;
       }
 
-      setState(() {
-        _staff
-          ..clear()
-          ..addAll(localStaff);
-        _rebuildStaffDerivedData();
-      });
       await _saveStaff();
     } catch (_) {
-      final localStaff = await _loadStaffFromLocalCache(user.uid);
-      if (!mounted) {
-        return;
-      }
-
-      setState(() {
-        _staff
-          ..clear()
-          ..addAll(localStaff);
-        _rebuildStaffDerivedData();
-      });
+      return;
     }
   }
 
@@ -1139,10 +1111,18 @@ class _PatientsScreenState extends State<PatientsScreen> {
             .doc(user.uid)
             .collection('consent_forms'),
       );
+      await _deleteCollection(
+        FirebaseFirestore.instance
+            .collection('users')
+            .doc(user.uid)
+            .collection('clinic_config'),
+      );
 
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_patientsStorageKey(user.uid));
       await prefs.remove(_staffStorageKey(user.uid));
+      await prefs.remove('clinic_config_${user.uid}');
+      await prefs.remove('app_config_${user.uid}');
 
       if (!mounted) return;
       setState(() {
@@ -1205,9 +1185,18 @@ class _PatientsScreenState extends State<PatientsScreen> {
         return _ClinicalTab(
           patients: _patients,
           onOpenPatient: _openPatientDetail,
-          onScheduleFollowUp: (patient) => _openScheduleVisitSheet(
-            _ScheduleVisitRequest(patient: patient),
-          ),
+          onScheduleFollowUp: (patient) {
+            final hasScheduledFollowUp = patient.visitDateTime != null;
+            if (!hasScheduledFollowUp) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('No scheduled follow-up for this patient.')),
+              );
+              return Future.value(null);
+            }
+            return _openScheduleVisitSheet(
+              _ScheduleVisitRequest(patient: patient),
+            );
+          },
           onOpenStaff: _openStaffScreen,
         );
       case 3:
@@ -1235,9 +1224,18 @@ class _PatientsScreenState extends State<PatientsScreen> {
           onCallPatient: _callPatient,
           onOpenPatient: _openPatientDetail,
           onOpenConsultForm: _openPatientConsultForm,
-          onScheduleFollowUp: (patient) => _openScheduleVisitSheet(
-            _ScheduleVisitRequest(patient: patient),
-          ),
+          onScheduleFollowUp: (patient) {
+            final hasScheduledFollowUp = patient.visitDateTime != null;
+            if (!hasScheduledFollowUp) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('No scheduled follow-up for this patient.')),
+              );
+              return Future.value(null);
+            }
+            return _openScheduleVisitSheet(
+              _ScheduleVisitRequest(patient: patient),
+            );
+          },
         );
     }
   }
@@ -1591,9 +1589,18 @@ class _PatientsScreenState extends State<PatientsScreen> {
           onSave: _savePatientCaseUpdate,
           onCall: _callPatient,
           onOpenConsultForm: _openPatientConsultForm,
-          onScheduleFollowUp: (selectedPatient) => _openScheduleVisitSheet(
-            _ScheduleVisitRequest(patient: selectedPatient),
-          ),
+          onScheduleFollowUp: (selectedPatient) {
+            final hasScheduledFollowUp = selectedPatient.visitDateTime != null;
+            if (!hasScheduledFollowUp) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('No scheduled follow-up for this patient.')),
+              );
+              return Future.value(null);
+            }
+            return _openScheduleVisitSheet(
+              _ScheduleVisitRequest(patient: selectedPatient),
+            );
+          },
         ),
       ),
     );
@@ -1775,7 +1782,8 @@ class _PatientsScreenState extends State<PatientsScreen> {
     return Scaffold(
       backgroundColor: AppTheme.background,
       body: SafeArea(
-        child: Center(
+        child: Align(
+          alignment: Alignment.topCenter,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 1400),
             child: _buildBody(),

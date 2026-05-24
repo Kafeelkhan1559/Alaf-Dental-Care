@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Clinic Assistant</string>
+	<string>Clinic Buddy</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -15,7 +15,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>Clinic Assistant</string>
+	<string>Clinic Buddy</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -32,9 +32,9 @@
 		<string>sms</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
-	<string>Clinic Assistant needs camera access to add patient case photos.</string>
+	<string>Clinic Buddy needs camera access to add patient case photos.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Clinic Assistant needs photo library access to add patient case photos.</string>
+	<string>Clinic Buddy needs photo library access to add patient case photos.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

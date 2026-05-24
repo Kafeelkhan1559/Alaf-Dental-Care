@@ -419,7 +419,7 @@ class _BillingFilterSheetState extends State<_BillingFilterSheet> {
                 child: OutlinedButton(
                   onPressed: _clearFilter,
                   style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: AppTheme.primary),
+                    side: BorderSide(color: AppTheme.primary),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14),
                     ),

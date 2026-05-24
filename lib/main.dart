@@ -2,28 +2,24 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_animate/flutter_animate.dart';
-import 'package:gap/gap.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import 'models/app_config.dart';
-import 'models/user_role.dart';
 import 'screens/login_screen.dart';
 import 'screens/patients_screen.dart';
 import 'screens/public_consent_signing_page.dart';
-import 'services/clinic_service.dart';
 import 'theme/app_theme.dart';
 import 'firebase_options.dart';
-import 'widgets/clinic_logo.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await AppConfig.loadCurrent();
 
-  // Lock to portrait mode
+  // Allow both portrait and landscape orientations
   await SystemChrome.setPreferredOrientations([
     DeviceOrientation.portraitUp,
     DeviceOrientation.portraitDown,
+    DeviceOrientation.landscapeLeft,
+    DeviceOrientation.landscapeRight,
   ]);
 
   // Transparent status bar
@@ -68,26 +64,18 @@ class ClinicAssistantApp extends StatelessWidget {
 
         switch (settings.name) {
           case '/':
-            return MaterialPageRoute(
-                builder: (_) => LoginScreen(role: UserRole.doctor));
-
+          case '/login':
           case '/login/doctor':
-            return MaterialPageRoute(
-                builder: (_) => LoginScreen(role: UserRole.doctor));
-
           case '/login/admin':
-            return MaterialPageRoute(
-                builder: (_) => LoginScreen(role: UserRole.admin));
+            return MaterialPageRoute(builder: (_) => const LoginScreen());
 
-          // Both Doctor and Admin land on PatientsScreen after login
           case '/doctor-dashboard':
           case '/admin-dashboard':
           case '/patients':
             return MaterialPageRoute(builder: (_) => const PatientsScreen());
 
           default:
-            return MaterialPageRoute(
-                builder: (_) => LoginScreen(role: UserRole.doctor));
+            return MaterialPageRoute(builder: (_) => const LoginScreen());
         }
       },
     );
@@ -114,7 +102,7 @@ class ClinicAssistantApp extends StatelessWidget {
         consentId.isEmpty) {
       return MaterialPageRoute(
         settings: settings,
-        builder: (_) => LoginScreen(role: UserRole.doctor),
+        builder: (_) => const LoginScreen(),
       );
     }
 
@@ -154,8 +142,11 @@ class PublicConsentBootstrap extends StatelessWidget {
       future: initialization,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
-          return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
+          // Show the consent form immediately while Firebase initializes
+          // for a smooth, non-blocking UX.
+          return PublicConsentSigningPage(
+            userUid: userUid,
+            consentId: consentId,
           );
         }
 
@@ -174,7 +165,7 @@ class PublicConsentBootstrap extends StatelessWidget {
   }
 }
 
-class StartupSplash extends StatelessWidget {
+class StartupSplash extends StatefulWidget {
   const StartupSplash({
     super.key,
     required this.initialization,
@@ -183,147 +174,35 @@ class StartupSplash extends StatelessWidget {
   final Future<void> initialization;
 
   @override
+  State<StartupSplash> createState() => _StartupSplashState();
+}
+
+class _StartupSplashState extends State<StartupSplash> {
+  @override
   Widget build(BuildContext context) {
     return FutureBuilder<void>(
-      future: initialization,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.done) {
-          final user = _currentFirebaseUser();
-          if (user != null) {
-            return _AuthenticatedStartup(userUid: user.uid);
-          }
-          return LoginScreen(role: UserRole.doctor);
+      future: widget.initialization,
+      builder: (context, initSnapshot) {
+        // Firebase not yet initialized, show LoginScreen
+        if (initSnapshot.connectionState != ConnectionState.done) {
+          return const LoginScreen();
         }
 
-        return const _AnimatedSplashContent(message: 'Preparing workspace');
-      },
-    );
-  }
+        // Firebase initialized, now listen to auth state changes
+        return StreamBuilder<User?>(
+          stream: FirebaseAuth.instance.authStateChanges(),
+          builder: (context, authSnapshot) {
+            // If user is logged in, show PatientsScreen
+            if (authSnapshot.hasData && authSnapshot.data != null) {
+              return const PatientsScreen();
+            }
 
-  User? _currentFirebaseUser() {
-    try {
-      return FirebaseAuth.instance.currentUser;
-    } on FirebaseException {
-      return null;
-    }
-  }
-}
-
-class _AuthenticatedStartup extends StatelessWidget {
-  const _AuthenticatedStartup({required this.userUid});
-
-  final String userUid;
-
-  @override
-  Widget build(BuildContext context) {
-    return FutureBuilder<AppConfig>(
-      future: ClinicService.loadAppConfig(userId: userUid),
-      builder: (context, snapshot) {
-        if (snapshot.connectionState != ConnectionState.done) {
-          return const _AnimatedSplashContent(message: 'Loading clinic setup');
-        }
-
-        return const PatientsScreen();
+            // If user is logged out or initial state, show LoginScreen
+            return const LoginScreen();
+          },
+        );
       },
     );
   }
 }
 
-class _AnimatedSplashContent extends StatelessWidget {
-  const _AnimatedSplashContent({required this.message});
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppTheme.background,
-      body: Container(
-        width: double.infinity,
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            colors: [
-              Color(0xFFEFFBFB),
-              AppTheme.background,
-              Colors.white,
-            ],
-            stops: [0, 0.52, 1],
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-          ),
-        ),
-        child: SafeArea(
-          child: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ClinicLogo(
-                  size: 132,
-                  animated: true,
-                  imagePath: AppConfig.current.clinicLogoPath,
-                )
-                    .animate(onPlay: (controller) => controller.repeat())
-                    .scale(
-                      begin: const Offset(0.96, 0.96),
-                      end: const Offset(1.04, 1.04),
-                      duration: 900.ms,
-                      curve: Curves.easeInOut,
-                    )
-                    .then()
-                    .scale(
-                      begin: const Offset(1.04, 1.04),
-                      end: const Offset(0.96, 0.96),
-                      duration: 900.ms,
-                      curve: Curves.easeInOut,
-                    ),
-                const Gap(26),
-                Text(
-                  AppConfig.current.appName,
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w900,
-                    color: AppTheme.primaryDark,
-                    letterSpacing: 0,
-                  ),
-                ).animate().fadeIn(duration: 400.ms),
-                const Gap(8),
-                Text(
-                  AppConfig.current.clinicName,
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.textSecondary,
-                    letterSpacing: 0,
-                  ),
-                ).animate().fadeIn(duration: 400.ms),
-                const Gap(16),
-                SizedBox(
-                  width: 108,
-                  child: LinearProgressIndicator(
-                    minHeight: 3,
-                    borderRadius: BorderRadius.circular(999),
-                    backgroundColor: AppTheme.primaryBorder,
-                    color: AppTheme.primary,
-                  ),
-                ),
-                const Gap(14),
-                Text(
-                  message,
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: AppTheme.textMuted,
-                    letterSpacing: 0,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}

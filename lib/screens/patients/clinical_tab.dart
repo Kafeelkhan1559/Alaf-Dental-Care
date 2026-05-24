@@ -12,7 +12,7 @@ class _ClinicalTab extends StatelessWidget {
 
   final List<Patient> patients;
   final ValueChanged<Patient> onOpenPatient;
-  final ValueChanged<Patient> onScheduleFollowUp;
+  final Future<Patient?> Function(Patient patient) onScheduleFollowUp;
   final VoidCallback onOpenStaff;
 
   @override
@@ -141,7 +141,9 @@ class _ClinicalTab extends StatelessWidget {
                     context,
                     patients.where((p) => p.nextVisitAt != null).toList(),
                     'Patients with Pending Follow-ups',
-                    onPatientTap: onScheduleFollowUp,
+                    onPatientTap: (patient) {
+                      unawaited(onScheduleFollowUp(patient));
+                    },
                   ),
                 ),
               ),

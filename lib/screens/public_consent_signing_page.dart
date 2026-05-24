@@ -9,6 +9,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../models/consent_form.dart';
 import '../theme/app_theme.dart';
 import '../utils/responsive.dart';
+import '../widgets/app_icon_loader.dart';
 import '../widgets/consent_widgets.dart';
 
 // ─── Public Consent Signing Page ──────────────────────────────────────────────
@@ -171,7 +172,7 @@ class _PublicConsentSigningPageState extends State<PublicConsentSigningPage> {
     if (_isLoading) {
       return Scaffold(
         appBar: AppBar(title: const Text('Consent Form')),
-        body: const Center(child: CircularProgressIndicator()),
+        body: const AppIconLoader(),
       );
     }
 
@@ -194,86 +195,86 @@ class _PublicConsentSigningPageState extends State<PublicConsentSigningPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-            ConsentFormViewer(form: _form!),
-            Gap(Responsive.size(context, 20)),
-            CheckboxListTile(
-              value: _isAgreed,
-              onChanged: (value) {
-                setState(() => _isAgreed = value ?? false);
-              },
-              title: Text(
-                'I agree to the terms and conditions above',
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: Responsive.fontSize(context, 13),
-                  fontWeight: FontWeight.w600,
+                ConsentFormViewer(form: _form!),
+                Gap(Responsive.size(context, 20)),
+                CheckboxListTile(
+                  value: _isAgreed,
+                  onChanged: (value) {
+                    setState(() => _isAgreed = value ?? false);
+                  },
+                  title: Text(
+                    'I agree to the terms and conditions above',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: Responsive.fontSize(context, 13),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  checkColor: Colors.white,
+                  activeColor: AppTheme.primary,
                 ),
-              ),
-              checkColor: Colors.white,
-              activeColor: AppTheme.primary,
-            ),
-            Gap(Responsive.size(context, 20)),
-            if (_signatureData == null)
-              SignaturePadWidget(
-                onSignatureCaptured: _onSignatureCaptured,
-              )
-            else ...[
-              Text(
-                'Signature Captured',
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: Responsive.fontSize(context, 14),
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.textPrimary,
-                ),
-              ),
-              Gap(Responsive.size(context, 12)),
-              Container(
-                height: Responsive.size(context, 120),
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  border: Border.all(color: AppTheme.divider),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: _signatureMethod == 'typed'
-                    ? Center(
-                        child: Text(
-                          _form!.patientName,
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 24,
-                            fontStyle: FontStyle.italic,
-                            color: AppTheme.textPrimary,
+                Gap(Responsive.size(context, 20)),
+                if (_signatureData == null)
+                  SignaturePadWidget(
+                    onSignatureCaptured: _onSignatureCaptured,
+                  )
+                else ...[
+                  Text(
+                    'Signature Captured',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: Responsive.fontSize(context, 14),
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.textPrimary,
+                    ),
+                  ),
+                  Gap(Responsive.size(context, 12)),
+                  Container(
+                    height: Responsive.size(context, 120),
+                    width: double.infinity,
+                    decoration: BoxDecoration(
+                      border: Border.all(color: AppTheme.divider),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: _signatureMethod == 'typed'
+                        ? Center(
+                            child: Text(
+                              _form!.patientName,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 24,
+                                fontStyle: FontStyle.italic,
+                                color: AppTheme.textPrimary,
+                              ),
+                            ),
+                          )
+                        : Image.memory(
+                            _signatureData!,
+                            fit: BoxFit.contain,
                           ),
-                        ),
-                      )
-                    : Image.memory(
-                        _signatureData!,
-                        fit: BoxFit.contain,
-                      ),
-              ),
-              Gap(Responsive.size(context, 12)),
-              OutlinedButton(
-                onPressed: () => setState(() {
-                  _signatureData = null;
-                  _signatureMethod = null;
-                }),
-                child: const Text('Retake Signature'),
-              ),
-              Gap(Responsive.size(context, 20)),
-            ],
-            SizedBox(
-              width: double.infinity,
-              height: Responsive.size(context, 50),
-              child: ElevatedButton(
-                onPressed: _isAgreed && _signatureData != null
-                    ? _submitSignature
-                    : null,
-                child: const Text('Submit & Sign'),
-              ),
+                  ),
+                  Gap(Responsive.size(context, 12)),
+                  OutlinedButton(
+                    onPressed: () => setState(() {
+                      _signatureData = null;
+                      _signatureMethod = null;
+                    }),
+                    child: const Text('Retake Signature'),
+                  ),
+                  Gap(Responsive.size(context, 20)),
+                ],
+                SizedBox(
+                  width: double.infinity,
+                  height: Responsive.size(context, 50),
+                  child: ElevatedButton(
+                    onPressed: _isAgreed && _signatureData != null
+                        ? _submitSignature
+                        : null,
+                    child: const Text('Submit & Sign'),
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
-    ),
-  ),
-); 
+    );
   }
 }

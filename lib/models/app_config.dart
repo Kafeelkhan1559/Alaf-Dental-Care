@@ -117,7 +117,11 @@ class AppConfig {
   factory AppConfig.fromJson(Map<String, dynamic> json) {
     return AppConfig(
       appName: _migrateLegacyDefault(
-        json['appName'] as String?,
+        _migrateLegacyDefault(
+          json['appName'] as String?,
+          'Clinic Assistant',
+          defaultConfig.appName,
+        ),
         'Dental Clinic Assistant',
         defaultConfig.appName,
       ),
@@ -226,21 +230,21 @@ class AppConfig {
   }
 
   static const AppConfig defaultConfig = AppConfig(
-    appName: 'Clinic Assistant',
+    appName: 'Clinic Buddy',
     clinicName: 'Your Clinic',
     supportEmail: 'frontdesk@yourclinic.com',
     supportPhone: '+91 9876543210',
-    supportEmailSubject: 'Clinic contact request',
+    supportEmailSubject: 'Clinic Buddy contact request',
     consentShareBaseUrl: 'https://yourclinic.app/consent',
     backupMethodChannel: 'com.alafdental/backup',
     backupFilePrefix: 'clinic-backup',
     backupDirectoryName: 'Clinic Backup',
     aboutMessage:
-        'Clinic Assistant helps manage patients, visits, staff availability, clinical notes, and billing from one mobile workspace.',
+        'Clinic Buddy helps manage patients, visits, staff availability, clinical notes, and billing from one mobile workspace.',
     helpSupportMessage:
         'For app login, backup, import, sync, or technical help, contact the app provider support team.',
     consentMessageTemplate:
-        'Please review and sign your clinic consent form: {link}\n\nThis link expires in 7 days.\n\n- Clinic Assistant',
+        'Please review and sign your clinic consent form: {link}\n\nThis link expires in 7 days.\n\n- Clinic Buddy',
     clinicLogoPath: '',
   );
 

@@ -10,6 +10,7 @@ import '../models/consent_form.dart';
 import '../models/patient.dart';
 import '../theme/app_theme.dart';
 import '../utils/responsive.dart';
+import '../widgets/app_icon_loader.dart';
 import '../widgets/consent_widgets.dart';
 
 // ─── Consent Forms Management Screen ──────────────────────────────────────────
@@ -219,7 +220,7 @@ I accept full responsibility for the outcomes of this elective procedure.''',
         patientAge: widget.patient.age,
         templateId: template.id,
         treatmentType: template.treatmentType,
-        title: template.title,
+        title: AppConfig.current.clinicName,
         content: template.content,
         sections: template.sections,
         shareLink: shareLink,
@@ -265,7 +266,7 @@ I accept full responsibility for the outcomes of this elective procedure.''',
         title: Text('Consent Forms - ${widget.patient.name}'),
       ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
+          ? const AppIconLoader()
           : Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 960),

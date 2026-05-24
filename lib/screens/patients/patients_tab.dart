@@ -25,11 +25,15 @@ class _PatientsTab extends StatelessWidget {
   final ValueChanged<Patient> onCallPatient;
   final ValueChanged<Patient> onOpenPatient;
   final ValueChanged<Patient> onOpenConsultForm;
-  final ValueChanged<Patient> onScheduleFollowUp;
+  final Future<Patient?> Function(Patient patient) onScheduleFollowUp;
 
   @override
   Widget build(BuildContext context) {
     final hPad = Responsive.pagePadding(context);
+
+    if (isLoadingPatients) {
+      return const AppIconLoader();
+    }
 
     return Column(
       children: [
@@ -121,36 +125,35 @@ class _PatientsTab extends StatelessWidget {
         ).animate(delay: 100.ms).fadeIn(duration: 300.ms),
         const Gap(12),
         Expanded(
-          child: isLoadingPatients
-              ? const _PatientsLoadingView()
-              : filtered.isEmpty
-                  ? Center(
-                      child: Text(
-                        searchQuery.isEmpty
-                            ? 'No patient records yet. Tap + to add one.'
-                            : 'No patients found.',
-                        style: GoogleFonts.plusJakartaSans(
-                            color: AppTheme.textMuted,
-                            fontSize: Responsive.fontSize(context, 14)),
-                      ),
-                    )
-                  : ListView.separated(
-                      padding: EdgeInsets.symmetric(horizontal: hPad),
-                      itemCount: filtered.length,
-                      separatorBuilder: (_, __) => const Gap(12),
-                      itemBuilder: (context, index) {
-                        return _PatientCard(
-                          patient: filtered[index],
-                          index: index,
-                          onCall: () => onCallPatient(filtered[index]),
-                          onOpen: () => onOpenPatient(filtered[index]),
-                          onOpenConsultForm: () =>
-                              onOpenConsultForm(filtered[index]),
-                          onScheduleFollowUp: () =>
-                              onScheduleFollowUp(filtered[index]),
-                        );
+          child: filtered.isEmpty
+              ? Center(
+                  child: Text(
+                    searchQuery.isEmpty
+                        ? 'No patient records yet. Tap + to add one.'
+                        : 'No patients found.',
+                    style: GoogleFonts.plusJakartaSans(
+                        color: AppTheme.textMuted,
+                        fontSize: Responsive.fontSize(context, 14)),
+                  ),
+                )
+              : ListView.separated(
+                  padding: EdgeInsets.symmetric(horizontal: hPad),
+                  itemCount: filtered.length,
+                  separatorBuilder: (_, __) => const Gap(12),
+                  itemBuilder: (context, index) {
+                    return _PatientCard(
+                      patient: filtered[index],
+                      index: index,
+                      onCall: () => onCallPatient(filtered[index]),
+                      onOpen: () => onOpenPatient(filtered[index]),
+                      onOpenConsultForm: () =>
+                          onOpenConsultForm(filtered[index]),
+                      onScheduleFollowUp: () {
+                        unawaited(onScheduleFollowUp(filtered[index]));
                       },
-                    ),
+                    );
+                  },
+                ),
         ),
       ],
     );

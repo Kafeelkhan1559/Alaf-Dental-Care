@@ -132,6 +132,7 @@ class _MeTabState extends State<_MeTab> {
                 const Gap(14),
                 Text(
                   AppConfig.current.clinicName,
+                  textAlign: TextAlign.center,
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: Responsive.fontSize(context, 18),
                     fontWeight: FontWeight.w700,

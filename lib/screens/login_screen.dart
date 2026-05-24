@@ -4,17 +4,13 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:gap/gap.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import '../models/user_role.dart';
 import '../services/auth_service.dart';
-import '../services/clinic_service.dart';
-import '../models/app_config.dart';
 import '../theme/app_theme.dart';
 import '../utils/responsive.dart';
-import '../widgets/clinic_logo.dart';
+import '../widgets/app_icon_loader.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key, required this.role});
-  final UserRole role;
+  const LoginScreen({super.key});
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -36,8 +32,7 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  bool get _isAdmin => widget.role == UserRole.admin;
-  Color get _accentColor => _isAdmin ? AppTheme.accent : AppTheme.primary;
+  Color get _accentColor => AppTheme.primary;
 
   String? _validateEmailOrPhone(String? value) {
     if (value == null || value.trim().isEmpty) {
@@ -75,10 +70,8 @@ class _LoginScreenState extends State<LoginScreen> {
         email: _emailController.text,
         password: _passwordController.text,
       );
-      await ClinicService.loadAppConfig();
       if (!mounted) return;
-      Navigator.of(context)
-          .pushNamedAndRemoveUntil(widget.role.dashboardRoute, (_) => false);
+      Navigator.of(context).pushNamedAndRemoveUntil('/patients', (_) => false);
     } on FirebaseAuthException catch (e) {
       if (!mounted) return;
       setState(() => _loginError = AuthService.friendlyError(e));
@@ -102,9 +95,284 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final hPad = Responsive.pagePadding(context);
-    final isTabletOrUp = !Responsive.isMobile(context);
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final isTabletLayout = screenWidth >= 900;
+    final textAlign = isTabletLayout ? TextAlign.left : TextAlign.center;
+    final maxFormWidth = screenWidth >= 1200
+        ? 1000.0
+        : (screenWidth >= 900 ? screenWidth * 0.88 : screenWidth * 0.95);
+
+    Widget buildHeader() {
+      return Column(
+        crossAxisAlignment:
+            isTabletLayout ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+        children: [
+          Align(
+            alignment:
+                isTabletLayout ? Alignment.centerLeft : Alignment.center,
+            child: AppIconLoader(
+              size: Responsive.size(context, 110),
+            ),
+          )
+              .animate()
+              .fadeIn(duration: 500.ms)
+              .scale(begin: const Offset(0.86, 0.86)),
+          Gap(Responsive.size(context, 28)),
+          Text(
+            'Welcome to Clinic Buddy',
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: Responsive.fontSize(context, 15),
+              fontWeight: FontWeight.w900,
+              color: AppTheme.primaryDark,
+              letterSpacing: 1.4,
+            ),
+            textAlign: textAlign,
+            softWrap: true,
+            maxLines: 2,
+          ).animate(delay: 80.ms).fadeIn(duration: 450.ms),
+          Gap(Responsive.size(context, 8)),
+          Text(
+            'Sign in',
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: Responsive.fontSize(context, 30),
+              fontWeight: FontWeight.w900,
+              color: AppTheme.textPrimary,
+              letterSpacing: 0,
+            ),
+            textAlign: textAlign,
+          )
+              .animate(delay: 120.ms)
+              .fadeIn(duration: 450.ms)
+              .slideY(begin: 0.14, end: 0),
+          Gap(Responsive.size(context, 8)),
+          Text(
+            'Access appointments, treatment notes, billing, and patient records.',
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: Responsive.fontSize(context, 14),
+              color: AppTheme.textSecondary,
+              height: 1.5,
+            ),
+            textAlign: textAlign,
+          )
+              .animate(delay: 160.ms)
+              .fadeIn(duration: 450.ms)
+              .slideY(begin: 0.14, end: 0),
+        ],
+      );
+    }
+
+    Widget buildLoginCard() {
+      return Container(
+        padding: EdgeInsets.all(Responsive.size(context, 20)),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: AppTheme.cardBorder),
+          boxShadow: [
+            BoxShadow(
+              color: AppTheme.primaryDark.withValues(alpha: 0.08),
+              blurRadius: 28,
+              offset: const Offset(0, 14),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _FieldLabel(
+              text: 'Email or phone',
+              fontSize: Responsive.fontSize(context, 13),
+            ),
+            Gap(Responsive.size(context, 8)),
+            TextFormField(
+              controller: _emailController,
+              keyboardType: TextInputType.emailAddress,
+              autocorrect: false,
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: Responsive.fontSize(context, 14),
+                color: AppTheme.textPrimary,
+              ),
+              onChanged: (_) {
+                if (_emailError != null) {
+                  setState(() => _emailError = null);
+                }
+              },
+              decoration: _inputDecoration(
+                context: context,
+                hintText: 'name@clinic.com',
+                icon: Icons.alternate_email_rounded,
+                errorText: _emailError,
+                hasError: _emailError != null,
+              ),
+            ),
+            Gap(Responsive.size(context, 18)),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: _FieldLabel(
+                    text: 'Password',
+                    fontSize: Responsive.fontSize(context, 13),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: _showForgotPassword,
+                      style: TextButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        minimumSize: const Size(0, 32),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        foregroundColor: _accentColor,
+                      ),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: Text(
+                          'Forgot password?',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: Responsive.fontSize(context, 13),
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            Gap(Responsive.size(context, 8)),
+            TextFormField(
+              controller: _passwordController,
+              obscureText: _obscurePassword,
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: Responsive.fontSize(context, 14),
+                color: AppTheme.textPrimary,
+              ),
+              onChanged: (_) {
+                if (_loginError != null) {
+                  setState(() => _loginError = null);
+                }
+              },
+              decoration: _inputDecoration(
+                context: context,
+                hintText: 'Enter password',
+                icon: Icons.lock_outline_rounded,
+                suffixIcon: IconButton(
+                  onPressed: () => setState(() =>
+                      _obscurePassword = !_obscurePassword),
+                  icon: Icon(
+                    _obscurePassword
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                    size: Responsive.size(context, 18),
+                    color: AppTheme.textMuted,
+                  ),
+                ),
+              ),
+            ),
+            if (_loginError != null) ...[
+              Gap(Responsive.size(context, 12)),
+              Container(
+                padding: EdgeInsets.symmetric(
+                  horizontal: Responsive.size(context, 12),
+                  vertical: Responsive.size(context, 10),
+                ),
+                decoration: BoxDecoration(
+                  color: AppTheme.errorLight,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: AppTheme.error.withValues(alpha: 0.22),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.error_outline_rounded,
+                      size: Responsive.size(context, 16),
+                      color: AppTheme.error,
+                    ),
+                    const Gap(8),
+                    Expanded(
+                      child: Text(
+                        _loginError!,
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: Responsive.fontSize(context, 12),
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.error,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ).animate().fadeIn(duration: 300.ms).shake(hz: 2),
+            ],
+            Gap(Responsive.size(context, 24)),
+            Container(
+              height: Responsive.size(context, 54),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    _accentColor,
+                    AppTheme.mint,
+                  ],
+                  begin: Alignment.centerLeft,
+                  end: Alignment.centerRight,
+                ),
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: [
+                  BoxShadow(
+                    color: _accentColor.withValues(alpha: 0.26),
+                    blurRadius: 18,
+                    offset: const Offset(0, 8),
+                  ),
+                ],
+              ),
+              child: ElevatedButton.icon(
+                onPressed: _isLoading ? null : _handleLogin,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.transparent,
+                  disabledBackgroundColor: Colors.transparent,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  shadowColor: Colors.transparent,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                ),
+                icon: _isLoading
+                    ? SizedBox(
+                        width: Responsive.size(context, 20),
+                        height: Responsive.size(context, 20),
+                        child: const CircularProgressIndicator(
+                          strokeWidth: 2.5,
+                          valueColor:
+                              AlwaysStoppedAnimation<Color>(Colors.white),
+                        ),
+                      )
+                    : const Icon(Icons.arrow_forward_rounded),
+                label: Text(
+                  _isLoading ? 'Signing in' : 'Sign in',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: Responsive.fontSize(context, 16),
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
 
     return Scaffold(
+      resizeToAvoidBottomInset: true,
       backgroundColor: AppTheme.background,
       body: Container(
         decoration: const BoxDecoration(
@@ -120,270 +388,43 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
         ),
         child: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 560),
-              child: SingleChildScrollView(
-                padding: EdgeInsets.symmetric(horizontal: hPad),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Gap(Responsive.size(context, isTabletOrUp ? 44 : 30)),
-                    Center(
-                      child: ClinicLogo(
-                        size: Responsive.size(context, 92),
-                        imagePath: AppConfig.current.clinicLogoPath,
-                      ),
-                    )
-                        .animate()
-                        .fadeIn(duration: 500.ms)
-                        .scale(begin: const Offset(0.86, 0.86)),
-                    Gap(Responsive.size(context, 18)),
-                    Text(
-                      AppConfig.current.appName,
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: Responsive.fontSize(context, 13),
-                        fontWeight: FontWeight.w900,
-                        color: AppTheme.primaryDark,
-                        letterSpacing: 1.4,
-                      ),
-                      textAlign: TextAlign.center,
-                    ).animate(delay: 80.ms).fadeIn(duration: 450.ms),
-                    Gap(Responsive.size(context, 8)),
-                    Text(
-                      _isAdmin ? 'Admin sign in' : 'Doctor sign in',
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: Responsive.fontSize(context, 30),
-                        fontWeight: FontWeight.w900,
-                        color: AppTheme.textPrimary,
-                        letterSpacing: 0,
-                      ),
-                      textAlign: TextAlign.center,
-                    )
-                        .animate(delay: 120.ms)
-                        .fadeIn(duration: 450.ms)
-                        .slideY(begin: 0.14, end: 0),
-                    Gap(Responsive.size(context, 8)),
-                    Text(
-                      'Access appointments, treatment notes, billing, and patient records.',
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: Responsive.fontSize(context, 14),
-                        color: AppTheme.textSecondary,
-                        height: 1.5,
-                      ),
-                      textAlign: TextAlign.center,
-                    )
-                        .animate(delay: 160.ms)
-                        .fadeIn(duration: 450.ms)
-                        .slideY(begin: 0.14, end: 0),
-                    Gap(Responsive.size(context, 28)),
-                    Container(
-                      padding: EdgeInsets.all(Responsive.size(context, 20)),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(22),
-                        border: Border.all(color: AppTheme.cardBorder),
-                        boxShadow: [
-                          BoxShadow(
-                            color: AppTheme.primaryDark.withValues(alpha: 0.08),
-                            blurRadius: 28,
-                            offset: const Offset(0, 14),
-                          ),
-                        ],
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _FieldLabel(
-                            text: 'Email or phone',
-                            fontSize: Responsive.fontSize(context, 13),
-                          ),
-                          Gap(Responsive.size(context, 8)),
-                          TextFormField(
-                            controller: _emailController,
-                            keyboardType: TextInputType.emailAddress,
-                            autocorrect: false,
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: Responsive.fontSize(context, 14),
-                              color: AppTheme.textPrimary,
-                            ),
-                            onChanged: (_) {
-                              if (_emailError != null) {
-                                setState(() => _emailError = null);
-                              }
-                            },
-                            decoration: _inputDecoration(
-                              context: context,
-                              hintText: 'name@clinic.com',
-                              icon: Icons.alternate_email_rounded,
-                              errorText: _emailError,
-                              hasError: _emailError != null,
-                            ),
-                          ),
-                          Gap(Responsive.size(context, 18)),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Expanded(
-                                child: _FieldLabel(
-                                  text: 'Password',
-                                  fontSize: Responsive.fontSize(context, 13),
-                                ),
-                              ),
-                              Flexible(
-                                child: TextButton(
-                                  onPressed: _showForgotPassword,
-                                  style: TextButton.styleFrom(
-                                    padding: EdgeInsets.zero,
-                                    minimumSize: const Size(0, 32),
-                                    tapTargetSize:
-                                        MaterialTapTargetSize.shrinkWrap,
-                                    foregroundColor: _accentColor,
-                                  ),
-                                  child: Text(
-                                    'Forgot password?',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: GoogleFonts.plusJakartaSans(
-                                      fontSize:
-                                          Responsive.fontSize(context, 13),
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          Gap(Responsive.size(context, 8)),
-                          TextFormField(
-                            controller: _passwordController,
-                            obscureText: _obscurePassword,
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: Responsive.fontSize(context, 14),
-                              color: AppTheme.textPrimary,
-                            ),
-                            onChanged: (_) {
-                              if (_loginError != null) {
-                                setState(() => _loginError = null);
-                              }
-                            },
-                            decoration: _inputDecoration(
-                              context: context,
-                              hintText: 'Enter password',
-                              icon: Icons.lock_outline_rounded,
-                              suffixIcon: IconButton(
-                                onPressed: () => setState(
-                                    () => _obscurePassword = !_obscurePassword),
-                                icon: Icon(
-                                  _obscurePassword
-                                      ? Icons.visibility_outlined
-                                      : Icons.visibility_off_outlined,
-                                  size: Responsive.size(context, 18),
-                                  color: AppTheme.textMuted,
-                                ),
-                              ),
-                            ),
-                          ),
-                          if (_loginError != null) ...[
-                            Gap(Responsive.size(context, 12)),
-                            Container(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: Responsive.size(context, 12),
-                                vertical: Responsive.size(context, 10),
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppTheme.errorLight,
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
-                                  color: AppTheme.error.withValues(alpha: 0.22),
-                                ),
-                              ),
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    Icons.error_outline_rounded,
-                                    size: Responsive.size(context, 16),
-                                    color: AppTheme.error,
-                                  ),
-                                  const Gap(8),
-                                  Expanded(
-                                    child: Text(
-                                      _loginError!,
-                                      style: GoogleFonts.plusJakartaSans(
-                                        fontSize:
-                                            Responsive.fontSize(context, 12),
-                                        fontWeight: FontWeight.w600,
-                                        color: AppTheme.error,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ).animate().fadeIn(duration: 300.ms).shake(hz: 2),
-                          ],
-                          Gap(Responsive.size(context, 24)),
-                          Container(
-                            height: Responsive.size(context, 54),
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                colors: [
-                                  _accentColor,
-                                  _isAdmin ? AppTheme.coral : AppTheme.mint,
-                                ],
-                                begin: Alignment.centerLeft,
-                                end: Alignment.centerRight,
-                              ),
-                              borderRadius: BorderRadius.circular(16),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: _accentColor.withValues(alpha: 0.26),
-                                  blurRadius: 18,
-                                  offset: const Offset(0, 8),
-                                ),
+          child: GestureDetector(
+            onTap: () => FocusScope.of(context).unfocus(),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: maxFormWidth),
+                child: SingleChildScrollView(
+                  physics: const BouncingScrollPhysics(),
+                  padding: EdgeInsets.only(
+                    left: hPad,
+                    right: hPad,
+                    bottom: bottomInset + 20,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Gap(Responsive.size(context,
+                          bottomInset > 0 ? 18 : 30)),
+                      isTabletLayout
+                          ? Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(child: buildHeader()),
+                                SizedBox(width: Responsive.size(context, 28)),
+                                Expanded(child: buildLoginCard()),
+                              ],
+                            )
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                buildHeader(),
+                                Gap(Responsive.size(context, 28)),
+                                buildLoginCard(),
                               ],
                             ),
-                            child: ElevatedButton.icon(
-                              onPressed: _isLoading ? null : _handleLogin,
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: Colors.transparent,
-                                disabledBackgroundColor: Colors.transparent,
-                                foregroundColor: Colors.white,
-                                elevation: 0,
-                                shadowColor: Colors.transparent,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(16),
-                                ),
-                              ),
-                              icon: _isLoading
-                                  ? SizedBox(
-                                      width: Responsive.size(context, 20),
-                                      height: Responsive.size(context, 20),
-                                      child: const CircularProgressIndicator(
-                                        strokeWidth: 2.5,
-                                        valueColor:
-                                            AlwaysStoppedAnimation<Color>(
-                                                Colors.white),
-                                      ),
-                                    )
-                                  : const Icon(Icons.arrow_forward_rounded),
-                              label: Text(
-                                _isLoading ? 'Signing in' : 'Sign in',
-                                style: GoogleFonts.plusJakartaSans(
-                                  fontSize: Responsive.fontSize(context, 16),
-                                  fontWeight: FontWeight.w800,
-                                  color: Colors.white,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    )
-                        .animate(delay: 220.ms)
-                        .fadeIn(duration: 450.ms)
-                        .slideY(begin: 0.12, end: 0),
-                    Gap(Responsive.size(context, 28)),
-                  ],
+                      Gap(Responsive.size(context, 28)),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -392,7 +433,6 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
     );
   }
-
   InputDecoration _inputDecoration({
     required BuildContext context,
     required String hintText,
@@ -420,6 +460,10 @@ class _LoginScreenState extends State<LoginScreen> {
         fontSize: Responsive.fontSize(context, 12),
         fontWeight: FontWeight.w600,
         color: AppTheme.error,
+      ),
+      contentPadding: EdgeInsets.symmetric(
+        vertical: Responsive.size(context, 16),
+        horizontal: Responsive.size(context, 12),
       ),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),

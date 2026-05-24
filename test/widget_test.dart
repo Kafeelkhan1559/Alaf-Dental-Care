@@ -8,7 +8,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Doctor sign in'), findsOneWidget);
-    expect(find.text('Sign in'), findsOneWidget);
+    expect(find.text('Sign in'), findsWidgets);
+    expect(find.text('Email or phone'), findsOneWidget);
   });
 }

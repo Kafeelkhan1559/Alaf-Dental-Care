@@ -2,14 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 class AppTheme {
-  // Clinic care brand system
-  static const Color primary = Color(0xFF087E8B);
-  static const Color primaryDark = Color(0xFF075E68);
-  static const Color primaryLight = Color(0xFFE6F8FA);
-  static const Color primaryBorder = Color(0xFFBCEBF0);
-  static const Color accent = Color(0xFF3157C9);
-  static const Color accentLight = Color(0xFFEDF2FF);
-  static const Color accentBorder = Color(0xFFC9D6FF);
+  // Calm clinical palette: clear primary actions, readable text, soft surfaces.
+  static const Color primary = Color(0xFF0F766E);
+  static const Color primaryDark = Color(0xFF115E59);
+  static const Color primaryLight = Color(0xFFE6F4F1);
+  static const Color primaryBorder = Color(0xFFB7DDD6);
+  static const Color accent = Color(0xFF2563EB);
+  static const Color accentLight = Color(0xFFEFF6FF);
+  static const Color accentBorder = Color(0xFFBFDBFE);
   static const Color coral = Color(0xFFFF6B5F);
   static const Color mint = Color(0xFF44C7A1);
   static const Color success = Color(0xFF10B981);
@@ -19,15 +19,15 @@ class AppTheme {
   static const Color warningLight = Color(0xFFFFFBEB);
   static const Color warningBorder = Color(0xFFFCD34D);
   static const Color surface = Color(0xFFFFFFFF);
-  static const Color surfaceTint = Color(0xFFF7FCFC);
-  static const Color background = Color(0xFFF3F8F9);
-  static const Color textPrimary = Color(0xFF14272B);
-  static const Color textSecondary = Color(0xFF5F7175);
-  static const Color textMuted = Color(0xFF8CA0A5);
+  static const Color surfaceTint = Color(0xFFF8FBFA);
+  static const Color background = Color(0xFFF4F8F7);
+  static const Color textPrimary = Color(0xFF102A27);
+  static const Color textSecondary = Color(0xFF5E706D);
+  static const Color textMuted = Color(0xFF91A19E);
   static const Color error = Color(0xFFE53935);
   static const Color errorLight = Color(0xFFFFF5F5);
-  static const Color divider = Color(0xFFDDE8EA);
-  static const Color cardBorder = Color(0xFFE3EEF0);
+  static const Color divider = Color(0xFFDCE8E5);
+  static const Color cardBorder = Color(0xFFE2ECE9);
 
   static ThemeData get theme => ThemeData(
         useMaterial3: true,
