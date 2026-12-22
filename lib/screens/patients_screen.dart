@@ -20,7 +20,6 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../theme/app_theme.dart';
 import '../utils/responsive.dart';
-import '../widgets/app_icon_loader.dart';
 import '../widgets/clinic_logo.dart';
 import '../models/app_config.dart';
 import '../models/patient.dart';
@@ -181,7 +180,7 @@ Future<Uint8List> _buildPatientConsultFormPdf(
   final treatments = patient.treatments.isEmpty
       ? 'Not recorded'
       : patient.treatments.join(', ');
-  
+
   final consentSignature = patient.consentSignature.trim().isEmpty
       ? patient.name
       : patient.consentSignature;
@@ -1189,7 +1188,8 @@ class _PatientsScreenState extends State<PatientsScreen> {
             final hasScheduledFollowUp = patient.visitDateTime != null;
             if (!hasScheduledFollowUp) {
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('No scheduled follow-up for this patient.')),
+                const SnackBar(
+                    content: Text('No scheduled follow-up for this patient.')),
               );
               return Future.value(null);
             }
@@ -1228,7 +1228,8 @@ class _PatientsScreenState extends State<PatientsScreen> {
             final hasScheduledFollowUp = patient.visitDateTime != null;
             if (!hasScheduledFollowUp) {
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('No scheduled follow-up for this patient.')),
+                const SnackBar(
+                    content: Text('No scheduled follow-up for this patient.')),
               );
               return Future.value(null);
             }
@@ -1593,7 +1594,8 @@ class _PatientsScreenState extends State<PatientsScreen> {
             final hasScheduledFollowUp = selectedPatient.visitDateTime != null;
             if (!hasScheduledFollowUp) {
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('No scheduled follow-up for this patient.')),
+                const SnackBar(
+                    content: Text('No scheduled follow-up for this patient.')),
               );
               return Future.value(null);
             }

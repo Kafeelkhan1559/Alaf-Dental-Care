@@ -23,7 +23,7 @@ class AppIconLoader extends StatelessWidget {
           borderRadius: BorderRadius.circular(size * 0.26),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 20),
+              color: Colors.black.withValues(alpha: 0.20),
               blurRadius: size * 0.18,
               offset: Offset(0, size * 0.08),
             ),

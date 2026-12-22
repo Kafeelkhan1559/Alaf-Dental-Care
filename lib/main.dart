@@ -30,26 +30,34 @@ Future<void> main() async {
     ),
   );
 
-  runApp(ClinicAssistantApp(initialization: _initializeServices()));
+  final initialUser = await _initializeServicesAndRestoreUser();
+  runApp(ClinicAssistantApp(initialUser: initialUser));
 }
 
-Future<void> _initializeServices() async {
+Future<User?> _initializeServicesAndRestoreUser() async {
   try {
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
     );
+
+    return await FirebaseAuth.instance.authStateChanges().first.timeout(
+          const Duration(seconds: 4),
+          onTimeout: () => FirebaseAuth.instance.currentUser,
+        );
   } catch (e) {
     debugPrint('Firebase initialization failed: $e');
+    return null;
   }
 }
 
 class ClinicAssistantApp extends StatelessWidget {
   const ClinicAssistantApp({
     super.key,
-    required this.initialization,
+    this.initialUser,
   });
 
-  final Future<void> initialization;
+  final User? initialUser;
+  Future<void> get initialization => Future<void>.value();
 
   @override
   Widget build(BuildContext context) {
@@ -57,7 +65,7 @@ class ClinicAssistantApp extends StatelessWidget {
       title: AppConfig.current.appName,
       debugShowCheckedModeBanner: false,
       theme: AppTheme.theme,
-      home: StartupSplash(initialization: initialization),
+      home: AuthGate(initialUser: initialUser),
       onGenerateRoute: (settings) {
         final publicConsentRoute = _publicConsentRoute(settings);
         if (publicConsentRoute != null) return publicConsentRoute;
@@ -65,12 +73,8 @@ class ClinicAssistantApp extends StatelessWidget {
         switch (settings.name) {
           case '/':
           case '/login':
-          case '/login/doctor':
-          case '/login/admin':
             return MaterialPageRoute(builder: (_) => const LoginScreen());
 
-          case '/doctor-dashboard':
-          case '/admin-dashboard':
           case '/patients':
             return MaterialPageRoute(builder: (_) => const PatientsScreen());
 
@@ -165,44 +169,27 @@ class PublicConsentBootstrap extends StatelessWidget {
   }
 }
 
-class StartupSplash extends StatefulWidget {
-  const StartupSplash({
-    super.key,
-    required this.initialization,
-  });
+class AuthGate extends StatelessWidget {
+  const AuthGate({super.key, this.initialUser});
 
-  final Future<void> initialization;
+  final User? initialUser;
 
-  @override
-  State<StartupSplash> createState() => _StartupSplashState();
-}
-
-class _StartupSplashState extends State<StartupSplash> {
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<void>(
-      future: widget.initialization,
-      builder: (context, initSnapshot) {
-        // Firebase not yet initialized, show LoginScreen
-        if (initSnapshot.connectionState != ConnectionState.done) {
-          return const LoginScreen();
+    if (Firebase.apps.isEmpty) {
+      return const LoginScreen();
+    }
+
+    return StreamBuilder<User?>(
+      initialData: initialUser,
+      stream: FirebaseAuth.instance.authStateChanges(),
+      builder: (context, authSnapshot) {
+        if (authSnapshot.hasData && authSnapshot.data != null) {
+          return const PatientsScreen();
         }
 
-        // Firebase initialized, now listen to auth state changes
-        return StreamBuilder<User?>(
-          stream: FirebaseAuth.instance.authStateChanges(),
-          builder: (context, authSnapshot) {
-            // If user is logged in, show PatientsScreen
-            if (authSnapshot.hasData && authSnapshot.data != null) {
-              return const PatientsScreen();
-            }
-
-            // If user is logged out or initial state, show LoginScreen
-            return const LoginScreen();
-          },
-        );
+        return const LoginScreen();
       },
     );
   }
 }
-

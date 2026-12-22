@@ -7,7 +7,7 @@ import '../models/clinic_config.dart';
 
 /// {@template clinic_service}
 /// Service for managing clinic configuration and multi-clinic operations
-/// across the Medflow application.
+/// across the Clinic Buddy application.
 ///
 /// Provides methods for:
 /// - Loading clinic configuration from Firestore
